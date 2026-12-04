@@ -3,21 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Current Fluctuation & Statistical Moments Analyzer</title>
+  <title>Statistical Moments & Current Fluctuation Analyzer [DAQ-01]</title>
   <style>
     :root {
-      --bg-paper: #fafaf9;
-      --bg-panel: #ffffff;
-      --ink-primary: #18181b;
-      --ink-secondary: #52525b;
-      --ink-muted: #71717a;
-      --line-hard: #d4d4d8;
-      --line-soft: #e4e4e7;
-      --accent-blue: #1d4ed8;
-      --accent-red: #dc2626;
-      --scope-bg: #111315;
-      --scope-grid: #23272b;
-      --scope-trace: #38bdf8;
+      --bg-canvas: #f4f4f2;
+      --bg-surface: #ffffff;
+      --bg-header: #ececea;
+      --bg-sub: #f9f9f8;
+      --ink-1: #111111;
+      --ink-2: #3f3f46;
+      --ink-3: #6b7280;
+      --border-strong: #27272a;
+      --border-mid: #a1a1aa;
+      --border-light: #d4d4d8;
+      --accent-navy: #0f294a;
+      --accent-crimson: #991b1b;
+      --accent-teal: #115e59;
     }
 
     * {
@@ -27,140 +28,206 @@
     }
 
     body {
-      background-color: var(--bg-paper);
-      color: var(--ink-primary);
-      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Segoe UI", sans-serif;
-      padding: 20px;
+      background-color: var(--bg-canvas);
+      color: var(--ink-1);
+      font-family: "Helvetica Neue", Helvetica, Arial, "Noto Sans TC", sans-serif;
+      padding: 18px;
       display: flex;
       justify-content: center;
+      -webkit-font-smoothing: antialiased;
     }
 
     .mono {
-      font-family: "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, monospace;
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
       font-variant-numeric: tabular-nums;
     }
 
-    .math-var {
-      font-family: "Times New Roman", Georgia, serif;
+    .serif-math {
+      font-family: "Times New Roman", Times, Georgia, serif;
       font-style: italic;
     }
 
-    .workstation {
-      width: 100%;
-      max-width: 1060px;
-      background: var(--bg-panel);
-      border: 1px solid var(--line-hard);
+    .serif-roman {
+      font-family: "Times New Roman", Times, Georgia, serif;
     }
 
-    /* 頂部儀器狀態列 */
-    .top-bar {
+    /* 主框架：硬邊框、無圓角、無陰影 */
+    .frame {
+      width: 100%;
+      max-width: 1120px;
+      background: var(--bg-surface);
+      border: 1.5px solid var(--border-strong);
+    }
+
+    /* 頂部儀器識別與採樣規格列 */
+    .sys-header {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      padding: 12px 18px;
-      border-bottom: 1px solid var(--line-hard);
-      background: #f4f4f5;
-      gap: 10px;
+      padding: 10px 16px;
+      background: var(--bg-header);
+      border-bottom: 1.5px solid var(--border-strong);
+      gap: 12px;
     }
 
-    .top-bar-title {
-      font-size: 0.95rem;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-      color: var(--ink-primary);
-    }
-
-    .top-bar-specs {
-      font-size: 0.78rem;
-      color: var(--ink-secondary);
+    .sys-title-group {
       display: flex;
-      gap: 16px;
+      align-items: baseline;
+      gap: 12px;
     }
 
-    .top-bar-specs span strong {
-      color: var(--ink-primary);
+    .sys-id {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 2px 6px;
+      background: var(--ink-1);
+      color: #ffffff;
+    }
+
+    .sys-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      color: var(--ink-1);
+    }
+
+    .sys-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-size: 0.75rem;
+      color: var(--ink-2);
+    }
+
+    .sys-meta span b {
+      color: var(--ink-1);
       font-weight: 600;
     }
 
-    /* 主雙欄網格（無間隙、以 1px 實線分隔） */
-    .layout-grid {
+    /* 主工作區雙欄分割 */
+    .workspace {
       display: grid;
-      grid-template-columns: 1fr 310px;
+      grid-template-columns: 1fr 340px;
     }
 
-    @media (max-width: 840px) {
-      .layout-grid {
+    @media (max-width: 900px) {
+      .workspace {
         grid-template-columns: 1fr;
       }
     }
 
-    /* 左側圖表視窗 */
-    .plot-area {
-      border-right: 1px solid var(--line-hard);
+    /* 左側數據繪圖區 */
+    .viewport-col {
+      border-right: 1.5px solid var(--border-strong);
       display: flex;
       flex-direction: column;
     }
 
-    @media (max-width: 840px) {
-      .plot-area {
+    @media (max-width: 900px) {
+      .viewport-col {
         border-right: none;
-        border-bottom: 1px solid var(--line-hard);
+        border-bottom: 1.5px solid var(--border-strong);
       }
     }
 
-    .plot-block {
+    .fig-container {
       position: relative;
-      padding: 14px 18px 10px 18px;
+      padding: 12px 16px 10px 16px;
     }
 
-    .plot-block + .plot-block {
-      border-top: 1px solid var(--line-hard);
+    .fig-container + .fig-container {
+      border-top: 1px solid var(--border-mid);
     }
 
-    .plot-header {
+    .fig-bar {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       margin-bottom: 8px;
+      gap: 8px;
+    }
+
+    .fig-caption {
       font-size: 0.8rem;
-      color: var(--ink-secondary);
+      color: var(--ink-1);
     }
 
-    .plot-header-title {
-      font-weight: 600;
-      color: var(--ink-primary);
+    .fig-caption strong {
+      font-weight: 700;
+      letter-spacing: 0.03em;
     }
 
-    .legend-inline {
+    .fig-tools {
       display: flex;
-      gap: 14px;
-      font-size: 0.75rem;
+      align-items: center;
+      gap: 10px;
     }
 
-    .legend-item {
+    .legend-strip {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.73rem;
+      color: var(--ink-2);
+    }
+
+    .leg-item {
       display: inline-flex;
       align-items: center;
       gap: 5px;
     }
 
-    .swatch-hist {
-      width: 10px;
-      height: 10px;
-      background: #cbd5e1;
-      border: 1px solid #64748b;
+    .leg-box {
+      width: 11px;
+      height: 11px;
+      background: #d1d5db;
+      border: 1px solid #4b5563;
     }
 
-    .swatch-pdf {
-      width: 14px;
+    .leg-line-solid {
+      width: 15px;
       height: 2px;
-      background: var(--accent-blue);
+      background: var(--accent-navy);
     }
 
-    .swatch-mean {
-      width: 14px;
+    .leg-line-ref {
+      width: 15px;
       height: 0;
-      border-top: 1.5px dashed var(--accent-red);
+      border-top: 1.5px dashed #71717a;
+    }
+
+    .leg-line-mean {
+      width: 15px;
+      height: 0;
+      border-top: 1.5px dotted var(--accent-crimson);
+    }
+
+    /* 模式切換按鈕（Linear / Log10） */
+    .toggle-group {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+    }
+
+    .toggle-btn {
+      padding: 2px 8px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      background: #ffffff;
+      color: var(--ink-2);
+      border: none;
+      cursor: pointer;
+    }
+
+    .toggle-btn + .toggle-btn {
+      border-left: 1px solid var(--border-strong);
+    }
+
+    .toggle-btn.active {
+      background: var(--ink-1);
+      color: #ffffff;
     }
 
     canvas {
@@ -169,85 +236,103 @@
     }
 
     #histCanvas {
-      height: 325px;
+      height: 350px;
       cursor: crosshair;
     }
 
-    #timeCanvas {
-      height: 120px;
+    #traceCanvas {
+      height: 128px;
     }
 
-    /* 懸停數據讀數框（直角、無過度裝飾） */
-    #readoutTooltip {
+    /* 游標十字準星與數據讀出框 */
+    #cursorReadout {
       position: absolute;
       pointer-events: none;
-      background: #18181b;
-      color: #fafafa;
-      border: 1px solid #3f3f46;
-      padding: 6px 10px;
-      font-size: 0.75rem;
-      line-height: 1.5;
+      background: rgba(255, 255, 255, 0.96);
+      color: var(--ink-1);
+      border: 1px solid var(--border-strong);
+      padding: 5px 8px;
+      font-size: 0.72rem;
+      line-height: 1.45;
       opacity: 0;
-      z-index: 20;
+      z-index: 15;
       white-space: nowrap;
     }
 
-    /* 右側參數控制面板 */
-    .control-panel {
+    /* 右側控制與統計矩矩陣 */
+    .inspector-col {
       display: flex;
       flex-direction: column;
-      background: var(--bg-panel);
+      background: var(--bg-surface);
     }
 
-    .panel-section-label {
-      padding: 8px 16px;
-      font-size: 0.72rem;
+    .sec-head {
+      padding: 6px 14px;
+      font-size: 0.7rem;
       font-weight: 700;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--ink-muted);
-      background: #f4f4f5;
-      border-bottom: 1px solid var(--line-soft);
+      color: var(--ink-2);
+      background: var(--bg-header);
+      border-bottom: 1px solid var(--border-mid);
     }
 
-    .param-group {
-      padding: 15px 16px;
-      border-bottom: 1px solid var(--line-soft);
+    .ctrl-block {
+      padding: 13px 14px;
+      border-bottom: 1px solid var(--border-light);
     }
 
-    .param-top {
+    .ctrl-row-top {
       display: flex;
       justify-content: space-between;
-      align-items: baseline;
+      align-items: center;
       margin-bottom: 4px;
     }
 
-    .param-name {
-      font-size: 0.84rem;
-      font-weight: 600;
-      color: var(--ink-primary);
-    }
-
-    .param-value {
-      font-size: 0.88rem;
+    .ctrl-label {
+      font-size: 0.82rem;
       font-weight: 700;
-      color: var(--accent-blue);
+      color: var(--ink-1);
     }
 
-    .param-formula {
-      font-size: 0.75rem;
-      color: var(--ink-muted);
-      margin-bottom: 10px;
-      line-height: 1.4;
+    .num-input-wrap {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--border-mid);
+      background: var(--bg-sub);
+      padding: 1px 5px;
     }
 
-    /* 簡潔細線滑桿樣式 */
+    .num-input-wrap input[type="number"] {
+      width: 54px;
+      border: none;
+      background: transparent;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--accent-navy);
+      text-align: right;
+      outline: none;
+    }
+
+    .num-unit {
+      font-size: 0.72rem;
+      color: var(--ink-3);
+      margin-left: 3px;
+    }
+
+    .ctrl-eq {
+      font-size: 0.74rem;
+      color: var(--ink-3);
+      margin-bottom: 9px;
+    }
+
+    /* 精密儀器滑桿 */
     input[type="range"] {
       -webkit-appearance: none;
       appearance: none;
       width: 100%;
-      height: 4px;
-      background: #d4d4d8;
+      height: 3px;
+      background: #a1a1aa;
       outline: none;
       cursor: pointer;
     }
@@ -255,246 +340,310 @@
     input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 13px;
-      height: 13px;
-      background: var(--ink-primary);
-      border: 2px solid #ffffff;
-      box-shadow: 0 0 0 1px var(--ink-primary);
+      width: 11px;
+      height: 15px;
+      background: var(--ink-1);
+      border: 1px solid #ffffff;
       cursor: pointer;
     }
 
     input[type="range"]::-moz-range-thumb {
-      width: 13px;
-      height: 13px;
-      background: var(--ink-primary);
-      border: 2px solid #ffffff;
-      box-shadow: 0 0 0 1px var(--ink-primary);
+      width: 11px;
+      height: 15px;
+      background: var(--ink-1);
+      border: 1px solid #ffffff;
       border-radius: 0;
       cursor: pointer;
     }
 
-    .scale-ticks {
+    .axis-bounds {
       display: flex;
       justify-content: space-between;
-      font-size: 0.7rem;
-      color: var(--ink-muted);
-      margin-top: 5px;
+      font-size: 0.68rem;
+      color: var(--ink-3);
+      margin-top: 4px;
     }
 
-    /* 底部即時計算摘要表 */
-    .summary-table {
-      padding: 12px 16px;
-      font-size: 0.76rem;
-      border-bottom: 1px solid var(--line-soft);
-      background: #fafafa;
+    /* 統計矩與累積量計算表 */
+    .metrics-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.74rem;
     }
 
-    .summary-row {
-      display: flex;
-      justify-content: space-between;
-      padding: 3px 0;
-      color: var(--ink-secondary);
+    .metrics-table th,
+    .metrics-table td {
+      padding: 6px 14px;
+      border-bottom: 1px solid var(--border-light);
+      text-align: left;
     }
 
-    .summary-row span:last-child {
-      color: var(--ink-primary);
+    .metrics-table th {
       font-weight: 600;
+      color: var(--ink-2);
+      background: var(--bg-sub);
     }
 
-    /* 操作按鈕列 */
-    .action-bar {
-      padding: 14px 16px;
+    .metrics-table td.val {
+      text-align: right;
+      font-weight: 700;
+      color: var(--ink-1);
+    }
+
+    /* 底部操作指令列 */
+    .cmd-grid {
+      padding: 12px 14px;
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
       margin-top: auto;
+      background: var(--bg-sub);
+      border-top: 1px solid var(--border-mid);
     }
 
-    button {
-      padding: 8px 10px;
-      font-size: 0.78rem;
+    .cmd-btn {
+      padding: 7px 8px;
+      font-size: 0.75rem;
       font-weight: 600;
-      border: 1px solid var(--line-hard);
+      border: 1px solid var(--border-strong);
       background: #ffffff;
-      color: var(--ink-primary);
+      color: var(--ink-1);
       cursor: pointer;
-      transition: background 0.12s;
+      text-align: center;
     }
 
-    button:hover {
-      background: #f4f4f5;
+    .cmd-btn:hover {
+      background: #e4e4e7;
     }
 
-    button.btn-solid {
-      background: var(--ink-primary);
+    .cmd-btn.active-ref {
+      background: var(--accent-navy);
       color: #ffffff;
-      border-color: var(--ink-primary);
+      border-color: var(--accent-navy);
     }
 
-    button.btn-solid:hover {
+    .cmd-btn.full-span {
+      grid-column: span 2;
+      background: var(--ink-1);
+      color: #ffffff;
+    }
+
+    .cmd-btn.full-span:hover {
       background: #27272a;
     }
   </style>
 </head>
 <body>
-  <div class="workstation">
-    <!-- 頂部狀態列 -->
-    <div class="top-bar">
-      <div class="top-bar-title">電流統計分布與前三階矩分析 (Statistical Moments of Current Histogram)</div>
-      <div class="top-bar-specs mono">
-        <span>N = <strong>1.00×10⁶</strong></span>
-        <span>ΔI = <strong>0.50 mA</strong></span>
-        <span>f<sub>s</sub> = <strong>500 kS/s</strong></span>
+  <div class="frame">
+    <!-- 系統標題與採樣參數列 -->
+    <header class="sys-header">
+      <div class="sys-title-group">
+        <span class="sys-id mono">SYS-STAT // 01</span>
+        <h1 class="sys-title">電流統計直方圖與前三階統計矩分析儀 (Statistical Moments Analyzer)</h1>
       </div>
-    </div>
+      <div class="sys-meta mono">
+        <span>SAMPLES <b>N = 1.00×10⁶</b></span>
+        <span>BIN WIDTH <b>ΔI = 0.50 mA</b></span>
+        <span>WINDOW <b>Δt = 2.00 ms</b></span>
+      </div>
+    </header>
 
-    <div class="layout-grid">
-      <!-- 左側圖表視窗 -->
-      <div class="plot-area">
-        <!-- 直方圖區塊 -->
-        <div class="plot-block">
-          <div class="plot-header">
-            <span class="plot-header-title">FIG 1. 電流計數直方圖與機率密度包絡線</span>
-            <div class="legend-inline">
-              <span class="legend-item"><i class="swatch-hist"></i>採樣直方圖</span>
-              <span class="legend-item"><i class="swatch-pdf"></i>理論 PDF</span>
-              <span class="legend-item"><i class="swatch-mean"></i>一階矩 <span class="math-var">μ</span></span>
+    <div class="workspace">
+      <!-- 左側：出版級雙圖表視窗 -->
+      <div class="viewport-col">
+        <!-- 圖 1：直方圖與 PDF -->
+        <div class="fig-container">
+          <div class="fig-bar">
+            <div class="fig-caption">
+              <strong>FIG. 1</strong> — 電流採樣直方圖與機率密度函數 (<span class="serif-math">P</span>(<span class="serif-math">I</span>) vs. <span class="serif-math">I</span>)
+            </div>
+            <div class="fig-tools">
+              <div class="legend-strip">
+                <span class="leg-item"><i class="leg-box"></i>採樣直方圖</span>
+                <span class="leg-item"><i class="leg-line-solid"></i>當前理論曲線</span>
+                <span class="leg-item" id="refLegend" style="display:none;"><i class="leg-line-ref"></i>鎖定基準線</span>
+                <span class="leg-item"><i class="leg-line-mean"></i><span class="serif-math">μ</span></span>
+              </div>
+              <div class="toggle-group mono" role="group" aria-label="Y-Axis Scale">
+                <button type="button" class="toggle-btn active" id="btnLinear">LINEAR</button>
+                <button type="button" class="toggle-btn" id="btnLog">LOG₁₀</button>
+              </div>
             </div>
           </div>
           <canvas id="histCanvas"></canvas>
-          <div id="readoutTooltip" class="mono"></div>
+          <div id="cursorReadout" class="mono"></div>
         </div>
 
-        <!-- 時域示波器區塊 -->
-        <div class="plot-block">
-          <div class="plot-header">
-            <span class="plot-header-title">FIG 2. 時域電流漲落軌跡 (Time-Domain Trace, 2.0 ms)</span>
-            <span class="mono" style="font-size: 0.72rem;">CH1: DC Coupled</span>
+        <!-- 圖 2：時域電流訊號 -->
+        <div class="fig-container">
+          <div class="fig-bar">
+            <div class="fig-caption">
+              <strong>FIG. 2</strong> — 時域電流漲落序列 (<span class="serif-math">I</span>(<span class="serif-math">t</span>), 500 kS/s 連續採樣片段)
+            </div>
+            <span class="mono" style="font-size: 0.71rem; color: var(--ink-3);">COUPLING: DC | RANGE: [-10, +25] mA</span>
           </div>
-          <canvas id="timeCanvas"></canvas>
+          <canvas id="traceCanvas"></canvas>
         </div>
       </div>
 
-      <!-- 右側參數控制面板 -->
-      <div class="control-panel">
-        <div class="panel-section-label">Moment Parameters / 統計矩設定</div>
+      <!-- 右側：控制參數與即時統計量矩陣 -->
+      <aside class="inspector-col">
+        <div class="sec-head">1. Moment Control Parameters / 統計矩設定</div>
 
         <!-- 一階矩 -->
-        <div class="param-group">
-          <div class="param-top">
-            <span class="param-name">1st Moment 平均值 (<span class="math-var">μ</span>)</span>
-            <span class="param-value mono" id="meanReadout">5.00 mA</span>
+        <div class="ctrl-block">
+          <div class="ctrl-row-top">
+            <span class="ctrl-label">1st Moment 平均值 (<span class="serif-math">μ</span>)</span>
+            <div class="num-input-wrap mono">
+              <input type="number" id="meanNum" min="0" max="15" step="0.5" value="5.0" />
+              <span class="num-unit">mA</span>
+            </div>
           </div>
-          <div class="param-formula">分布中心位置：<span class="math-var">μ</span> = ⟨<span class="math-var">I</span>⟩</div>
+          <div class="ctrl-eq">位置參數：<span class="serif-math">μ</span> = <span class="serif-roman">⟨</span><span class="serif-math">I</span><span class="serif-roman">⟩</span>（直流偏壓 / 平均電流）</div>
           <input type="range" id="meanSlider" min="0" max="15" step="0.5" value="5.0" />
-          <div class="scale-ticks mono">
-            <span>0.0</span>
-            <span>7.5</span>
+          <div class="axis-bounds mono">
+            <span>0.0 mA</span>
+            <span>7.5 mA</span>
             <span>15.0 mA</span>
           </div>
         </div>
 
         <!-- 二階矩 -->
-        <div class="param-group">
-          <div class="param-top">
-            <span class="param-name">2nd Moment 變異數 (<span class="math-var">σ</span>²)</span>
-            <span class="param-value mono" id="varReadout">4.00 mA²</span>
+        <div class="ctrl-block">
+          <div class="ctrl-row-top">
+            <span class="ctrl-label">2nd Moment 變異數 (<span class="serif-math">σ</span>²)</span>
+            <div class="num-input-wrap mono">
+              <input type="number" id="varNum" min="0.5" max="9.0" step="0.5" value="4.0" />
+              <span class="num-unit">mA²</span>
+            </div>
           </div>
-          <div class="param-formula">分布展寬程度：<span class="math-var">σ</span>² = ⟨(<span class="math-var">I</span> − <span class="math-var">μ</span>)²⟩</div>
+          <div class="ctrl-eq">尺度參數：<span class="serif-math">σ</span>² = <span class="serif-roman">⟨</span>(<span class="serif-math">I</span> − <span class="serif-math">μ</span>)²<span class="serif-roman">⟩</span>（漲落方差）</div>
           <input type="range" id="varSlider" min="0.5" max="9.0" step="0.5" value="4.0" />
-          <div class="scale-ticks mono">
-            <span>0.5</span>
-            <span>4.5</span>
+          <div class="axis-bounds mono">
+            <span>0.5 mA²</span>
+            <span>4.5 mA²</span>
             <span>9.0 mA²</span>
           </div>
         </div>
 
         <!-- 三階矩 -->
-        <div class="param-group">
-          <div class="param-top">
-            <span class="param-name">3rd Moment 偏度 (<span class="math-var">γ</span>₁)</span>
-            <span class="param-value mono" id="skewReadout">0.00</span>
+        <div class="ctrl-block">
+          <div class="ctrl-row-top">
+            <span class="ctrl-label">3rd Moment 偏度 (<span class="serif-math">γ</span>₁)</span>
+            <div class="num-input-wrap mono">
+              <input type="number" id="skewNum" min="-0.9" max="0.9" step="0.1" value="0.0" />
+              <span class="num-unit">dim.</span>
+            </div>
           </div>
-          <div class="param-formula">不對稱性指標：<span class="math-var">γ</span>₁ = ⟨(<span class="math-var">I</span> − <span class="math-var">μ</span>)³⟩ / <span class="math-var">σ</span>³</div>
+          <div class="ctrl-eq">形狀參數：<span class="serif-math">γ</span>₁ = <span class="serif-roman">⟨</span>(<span class="serif-math">I</span> − <span class="serif-math">μ</span>)³<span class="serif-roman">⟩</span> / <span class="serif-math">σ</span>³（尾端非對稱性）</div>
           <input type="range" id="skewSlider" min="-0.9" max="0.9" step="0.1" value="0.0" />
-          <div class="scale-ticks mono">
-            <span>-0.9 (左尾)</span>
-            <span>0.0</span>
-            <span>+0.9 (右尾)</span>
+          <div class="axis-bounds mono">
+            <span>-0.90 (左尾)</span>
+            <span>0.00</span>
+            <span>+0.90 (右尾)</span>
           </div>
         </div>
 
-        <!-- 衍生物理量摘要 -->
-        <div class="summary-table mono">
-          <div class="summary-row">
-            <span>標準差 (Std Dev, σ)</span>
-            <span id="stdSummary">2.00 mA</span>
-          </div>
-          <div class="summary-row">
-            <span>三階中心矩 (μ₃)</span>
-            <span id="m3Summary">0.00 mA³</span>
-          </div>
-          <div class="summary-row">
-            <span>分布型態判定</span>
-            <span id="shapeSummary">Symmetric (高斯對稱)</span>
-          </div>
-        </div>
+        <div class="sec-head">2. Derived Statistics / 實測與高階統計量</div>
+        <table class="metrics-table mono">
+          <tbody>
+            <tr>
+              <th>標準差 Std. Dev. (σ)</th>
+              <td class="val" id="statStd">2.000 mA</td>
+            </tr>
+            <tr>
+              <th>三階中心矩 (μ₃ = κ₃)</th>
+              <td class="val" id="statM3">0.000 mA³</td>
+            </tr>
+            <tr>
+              <th>超額峰度 Excess Kurt. (γ₂)</th>
+              <td class="val" id="statKurt">0.000</td>
+            </tr>
+            <tr>
+              <th>直方圖實測均值 (⟨I⟩<sub>obs</sub>)</th>
+              <td class="val" id="statObsMean">5.000 mA</td>
+            </tr>
+            <tr>
+              <th>分布對稱性判定</th>
+              <td class="val" id="statRegime">Gaussian (Symmetric)</td>
+            </tr>
+          </tbody>
+        </table>
 
-        <div class="action-bar">
-          <button id="resampleBtn">重新採樣雜訊</button>
-          <button class="btn-solid" id="resetBtn">重設參數</button>
+        <div class="cmd-grid">
+          <button type="button" class="cmd-btn" id="btnLockRef">鎖定對照基準線</button>
+          <button type="button" class="cmd-btn" id="btnResample">重新採樣雜訊</button>
+          <button type="button" class="cmd-btn full-span" id="btnReset">重置為標準高斯分布 (μ=5, σ²=4, γ₁=0)</button>
         </div>
-      </div>
+      </aside>
     </div>
   </div>
 
   <script>
+    // 採樣與座標軸常數
     const N_SAMPLES = 1000000;
     const X_MIN = -10.0;
     const X_MAX = 25.0;
     const BIN_WIDTH = 0.5;
-    const NUM_BINS = Math.round((X_MAX - X_MIN) / BIN_WIDTH);
+    const NUM_BINS = Math.round((X_MAX - X_MIN) / BIN_WIDTH); // 70 bins
 
+    // 控制項綁定
     const meanSlider = document.getElementById("meanSlider");
     const varSlider = document.getElementById("varSlider");
     const skewSlider = document.getElementById("skewSlider");
+    const meanNum = document.getElementById("meanNum");
+    const varNum = document.getElementById("varNum");
+    const skewNum = document.getElementById("skewNum");
 
-    const meanReadout = document.getElementById("meanReadout");
-    const varReadout = document.getElementById("varReadout");
-    const skewReadout = document.getElementById("skewReadout");
-    const stdSummary = document.getElementById("stdSummary");
-    const m3Summary = document.getElementById("m3Summary");
-    const shapeSummary = document.getElementById("shapeSummary");
+    const statStd = document.getElementById("statStd");
+    const statM3 = document.getElementById("statM3");
+    const statKurt = document.getElementById("statKurt");
+    const statObsMean = document.getElementById("statObsMean");
+    const statRegime = document.getElementById("statRegime");
 
-    const resetBtn = document.getElementById("resetBtn");
-    const resampleBtn = document.getElementById("resampleBtn");
+    const btnLinear = document.getElementById("btnLinear");
+    const btnLog = document.getElementById("btnLog");
+    const btnLockRef = document.getElementById("btnLockRef");
+    const btnResample = document.getElementById("btnResample");
+    const btnReset = document.getElementById("btnReset");
+    const refLegend = document.getElementById("refLegend");
+
     const histCanvas = document.getElementById("histCanvas");
-    const timeCanvas = document.getElementById("timeCanvas");
-    const tooltip = document.getElementById("readoutTooltip");
+    const traceCanvas = document.getElementById("traceCanvas");
+    const cursorReadout = document.getElementById("cursorReadout");
 
+    // 狀態變數
+    let yScaleMode = "linear"; // 'linear' | 'log'
+    let refCurve = null;
+    let currentBins = [];
+    let currentCurve = [];
+    let histGeom = null;
+
+    // 亂數池 (Box-Muller)
     const Z0 = new Float32Array(2000);
     const Z1 = new Float32Array(2000);
-    const BIN_JITTER = new Float32Array(NUM_BINS);
+    const BIN_NOISE = new Float32Array(NUM_BINS);
 
-    function generateNoisePool() {
+    function generateNoise() {
       for (let i = 0; i < Z0.length; i++) {
         let u1 = 0, u2 = 0;
         while (u1 === 0) u1 = Math.random();
         while (u2 === 0) u2 = Math.random();
         const r = Math.sqrt(-2.0 * Math.log(u1));
-        const theta = 2.0 * Math.PI * u2;
-        Z0[i] = r * Math.cos(theta);
-        Z1[i] = r * Math.sin(theta);
+        const th = 2.0 * Math.PI * u2;
+        Z0[i] = r * Math.cos(th);
+        Z1[i] = r * Math.sin(th);
       }
       for (let b = 0; b < NUM_BINS; b++) {
         let u1 = 0, u2 = 0;
         while (u1 === 0) u1 = Math.random();
         while (u2 === 0) u2 = Math.random();
-        BIN_JITTER[b] = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+        BIN_NOISE[b] = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
       }
     }
-    generateNoisePool();
+    generateNoise();
 
+    // 數學特殊函式
     function erf(x) {
       const sign = x >= 0 ? 1 : -1;
       x = Math.abs(x);
@@ -513,6 +662,7 @@
       return 0.5 * (1 + erf(x / Math.SQRT2));
     }
 
+    // Skew-Normal 參數反演與理論超額峰度計算
     function getSkewNormalParams(mean, variance, gamma1) {
       const sigma = Math.sqrt(variance);
       const g = Math.max(-0.95, Math.min(0.95, gamma1));
@@ -525,7 +675,9 @@
       const varZ = 1 - meanZ * meanZ;
       const omega = sigma / Math.sqrt(varZ);
       const xi = mean - omega * meanZ;
-      return { xi, omega, alpha, delta };
+      // Skew-Normal 理論超額峰度 gamma2 = 2*(pi - 3) * (meanZ^4) / (varZ^2)
+      const excessKurtosis = (2 * (Math.PI - 3) * Math.pow(meanZ, 4)) / Math.pow(varZ, 2);
+      return { xi, omega, alpha, delta, excessKurtosis };
     }
 
     function skewNormalPdf(x, xi, omega, alpha) {
@@ -533,30 +685,32 @@
       return (2 / omega) * stdNormPdf(z) * stdNormCdf(alpha * z);
     }
 
-    let currentBins = [];
-    let currentCurve = [];
-    let chartGeometry = null;
-
-    function computeDistribution(mean, variance, skew) {
-      const { xi, omega, alpha } = getSkewNormalParams(mean, variance, skew);
+    // 計算直方圖區間與理論曲線
+    function computeModel(mean, variance, skew) {
+      const params = getSkewNormalParams(mean, variance, skew);
+      const { xi, omega, alpha } = params;
       const bins = [];
+      let sumCounts = 0;
+      let weightedSum = 0;
 
       for (let i = 0; i < NUM_BINS; i++) {
         const x0 = X_MIN + i * BIN_WIDTH;
         const x1 = x0 + BIN_WIDTH;
-        const xMid = (x0 + x1) * 0.5;
+        const xMid = 0.5 * (x0 + x1);
         const p = (BIN_WIDTH / 6) * (
           skewNormalPdf(x0, xi, omega, alpha) +
           4 * skewNormalPdf(xMid, xi, omega, alpha) +
           skewNormalPdf(x1, xi, omega, alpha)
         );
-        const expectedCount = N_SAMPLES * p;
-        const noisyCount = Math.max(0, Math.round(expectedCount + Math.sqrt(expectedCount) * BIN_JITTER[i]));
-        bins.push({ x0, x1, xMid, count: noisyCount });
+        const expected = N_SAMPLES * p;
+        const count = Math.max(0, Math.round(expected + Math.sqrt(expected) * BIN_NOISE[i]));
+        sumCounts += count;
+        weightedSum += count * xMid;
+        bins.push({ x0, x1, xMid, count });
       }
 
       const curve = [];
-      const steps = 300;
+      const steps = 350;
       for (let s = 0; s <= steps; s++) {
         const x = X_MIN + (s / steps) * (X_MAX - X_MIN);
         const yCount = N_SAMPLES * BIN_WIDTH * skewNormalPdf(x, xi, omega, alpha);
@@ -565,8 +719,11 @@
 
       currentBins = bins;
       currentCurve = curve;
+      const obsMean = sumCounts > 0 ? weightedSum / sumCounts : mean;
+      return { ...params, obsMean };
     }
 
+    // 繪製出版級四邊封閉座標軸 + 向內刻度 (Boxed Axes with Inward Ticks)
     function drawHistogram(mean) {
       const dpr = window.devicePixelRatio || 1;
       const rect = histCanvas.getBoundingClientRect();
@@ -577,199 +734,269 @@
 
       const W = rect.width;
       const H = rect.height;
-      const pad = { top: 18, right: 18, bottom: 40, left: 62 };
+      const pad = { top: 18, right: 20, bottom: 44, left: 68 };
       const plotW = W - pad.left - pad.right;
       const plotH = H - pad.top - pad.bottom;
 
       ctx.clearRect(0, 0, W, H);
-
-      let maxDataY = 0;
-      for (const b of currentBins) if (b.count > maxDataY) maxDataY = b.count;
-      for (const c of currentCurve) if (c.yCount > maxDataY) maxDataY = c.yCount;
-      const yMax = Math.max(120000, Math.ceil(maxDataY / 25000) * 25000);
-
-      chartGeometry = { pad, plotW, plotH, yMax };
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(pad.left, pad.top, plotW, plotH);
 
       const xToPx = (x) => pad.left + ((x - X_MIN) / (X_MAX - X_MIN)) * plotW;
-      const yToPx = (y) => pad.top + plotH - (y / yMax) * plotH;
 
-      // 繪製科學繪圖四邊外框 (Boxed Axes)
-      ctx.strokeStyle = "#a1a1aa";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+      let yToPx;
+      let yMaxLinear = 150000;
 
-      // 細網格線與 Y 軸刻度
-      ctx.fillStyle = "#52525b";
-      ctx.font = "11px Consolas, monospace";
-      ctx.textAlign = "right";
-      ctx.textBaseline = "middle";
-
-      const yTicks = 5;
-      for (let t = 0; t <= yTicks; t++) {
-        const val = (yMax / yTicks) * t;
-        const py = yToPx(val);
-
-        if (t > 0 && t < yTicks) {
-          ctx.strokeStyle = "#f4f4f5";
-          ctx.beginPath();
-          ctx.moveTo(pad.left + 1, py);
-          ctx.lineTo(pad.left + plotW - 1, py);
-          ctx.stroke();
-        }
-
-        // 內側刻度線 (Inward ticks)
-        ctx.strokeStyle = "#71717a";
-        ctx.beginPath();
-        ctx.moveTo(pad.left, py);
-        ctx.lineTo(pad.left + 5, py);
-        ctx.stroke();
-
-        const label = val === 0 ? "0" : `${Math.round(val / 1000)}k`;
-        ctx.fillText(label, pad.left - 8, py);
+      if (yScaleMode === "linear") {
+        let peak = 0;
+        for (const b of currentBins) if (b.count > peak) peak = b.count;
+        for (const c of currentCurve) if (c.yCount > peak) peak = c.yCount;
+        if (refCurve) for (const r of refCurve) if (r.yCount > peak) peak = r.yCount;
+        yMaxLinear = Math.max(120000, Math.ceil(peak / 25000) * 25000);
+        yToPx = (count) => pad.top + plotH - (Math.max(0, count) / yMaxLinear) * plotH;
+      } else {
+        // Log10 模式：顯示 10^0 (1) 至 10^6 (1,000,000)
+        yToPx = (count) => {
+          const val = Math.max(1, count);
+          const logVal = Math.log10(val); // 0 ~ 6
+          return pad.top + plotH - (logVal / 6) * plotH;
+        };
       }
 
-      // Y 軸標題
-      ctx.save();
-      ctx.translate(14, pad.top + plotH / 2);
-      ctx.rotate(-Math.PI / 2);
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#18181b";
-      ctx.font = "600 11.5px sans-serif";
-      ctx.fillText("出現次數 Counts (N / bin)", 0, 0);
-      ctx.restore();
+      histGeom = { pad, plotW, plotH };
 
-      // 直方圖長條（經典學術灰藍填充 + 細實邊）
+      // 1. 畫微弱輔助網格
+      ctx.strokeStyle = "#f1f1ef";
+      ctx.lineWidth = 1;
+      if (yScaleMode === "linear") {
+        for (let t = 1; t < 5; t++) {
+          const py = pad.top + plotH - (t / 5) * plotH;
+          ctx.beginPath();
+          ctx.moveTo(pad.left, py);
+          ctx.lineTo(pad.left + plotW, py);
+          ctx.stroke();
+        }
+      } else {
+        for (let exp = 1; exp < 6; exp++) {
+          const py = pad.top + plotH - (exp / 6) * plotH;
+          ctx.beginPath();
+          ctx.moveTo(pad.left, py);
+          ctx.lineTo(pad.left + plotW, py);
+          ctx.stroke();
+        }
+      }
+
+      // 2. 繪製直方圖長條 (中性科研灰 + 細實邊)
       for (const b of currentBins) {
+        if (yScaleMode === "log" && b.count < 1) continue;
         const px0 = xToPx(b.x0);
         const px1 = xToPx(b.x1);
         const py = yToPx(b.count);
         const barH = pad.top + plotH - py;
 
-        ctx.fillStyle = "#cbd5e1";
+        ctx.fillStyle = "#d4d4d8";
         ctx.fillRect(px0, py, px1 - px0, barH);
 
-        ctx.strokeStyle = "#64748b";
-        ctx.lineWidth = 0.7;
+        ctx.strokeStyle = "#52525b";
+        ctx.lineWidth = 0.75;
         ctx.strokeRect(px0, py, px1 - px0, barH);
       }
 
-      // 理論連續曲線 (Sharp Blue Line)
+      // 3. 若有鎖定基準線，繪製灰色虛線對照曲線
+      if (refCurve) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = "#71717a";
+        ctx.lineWidth = 1.8;
+        let started = false;
+        refCurve.forEach((pt) => {
+          if (yScaleMode === "log" && pt.yCount < 1) return;
+          const px = xToPx(pt.x);
+          const py = yToPx(pt.yCount);
+          if (!started) {
+            ctx.moveTo(px, py);
+            started = true;
+          } else {
+            ctx.lineTo(px, py);
+          }
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 4. 繪製當前理論分布曲線 (深海軍藍實線)
       ctx.beginPath();
-      ctx.strokeStyle = "#1d4ed8";
+      ctx.strokeStyle = "#0f294a";
       ctx.lineWidth = 2.2;
-      currentCurve.forEach((pt, idx) => {
+      let startedMain = false;
+      currentCurve.forEach((pt) => {
+        if (yScaleMode === "log" && pt.yCount < 1) return;
         const px = xToPx(pt.x);
         const py = yToPx(pt.yCount);
-        if (idx === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+        if (!startedMain) {
+          ctx.moveTo(px, py);
+          startedMain = true;
+        } else {
+          ctx.lineTo(px, py);
+        }
       });
       ctx.stroke();
 
-      // 一階矩 μ 基準線
+      // 5. 繪製一階矩 μ 垂直點線
       const meanPx = xToPx(mean);
       ctx.save();
       ctx.beginPath();
-      ctx.setLineDash([5, 4]);
-      ctx.strokeStyle = "#dc2626";
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = "#991b1b";
       ctx.lineWidth = 1.6;
       ctx.moveTo(meanPx, pad.top);
       ctx.lineTo(meanPx, pad.top + plotH);
       ctx.stroke();
 
-      ctx.fillStyle = "#dc2626";
-      ctx.font = "600 11px Consolas, monospace";
-      ctx.textAlign = mean > 19 ? "right" : "left";
-      ctx.fillText(`μ=${mean.toFixed(1)}mA`, meanPx + (mean > 19 ? -5 : 5), pad.top + 12);
+      ctx.fillStyle = "#991b1b";
+      ctx.font = "700 11px Consolas, monospace";
+      ctx.textAlign = mean > 19.5 ? "right" : "left";
+      ctx.fillText(`μ = ${mean.toFixed(2)} mA`, meanPx + (mean > 19.5 ? -5 : 5), pad.top + 13);
       ctx.restore();
 
-      // X 軸刻度與標籤
-      ctx.fillStyle = "#52525b";
+      // 6. 繪製四邊封閉座標框與向內刻度 (Inward Major & Minor Ticks)
+      ctx.strokeStyle = "#18181b";
+      ctx.lineWidth = 1.25;
+      ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+
+      // X 軸主次刻度 (上下兩側皆向內畫刻度，符合 Physical Review 規範)
+      ctx.fillStyle = "#18181b";
       ctx.font = "11px Consolas, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      for (let x = -10; x <= 25; x += 5) {
+
+      for (let x = -10; x <= 25; x += 1) {
         const px = xToPx(x);
-        ctx.strokeStyle = "#71717a";
+        const isMajor = x % 5 === 0;
+        const tickLen = isMajor ? 6 : 3;
+
         ctx.beginPath();
+        // 下軸向內
         ctx.moveTo(px, pad.top + plotH);
-        ctx.lineTo(px, pad.top + plotH - 5);
+        ctx.lineTo(px, pad.top + plotH - tickLen);
+        // 上軸向內
+        ctx.moveTo(px, pad.top);
+        ctx.lineTo(px, pad.top + tickLen);
         ctx.stroke();
-        ctx.fillText(`${x}`, px, pad.top + plotH + 6);
+
+        if (isMajor) {
+          ctx.fillText(x.toFixed(0), px, pad.top + plotH + 6);
+        }
       }
 
-      ctx.fillStyle = "#18181b";
-      ctx.font = "600 11.5px sans-serif";
-      ctx.fillText("電流強度 Current I (mA)", pad.left + plotW / 2, pad.top + plotH + 23);
+      // Y 軸刻度與數字
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      if (yScaleMode === "linear") {
+        const ySteps = 5;
+        for (let t = 0; t <= ySteps; t++) {
+          const val = (yMaxLinear / ySteps) * t;
+          const py = yToPx(val);
+          ctx.beginPath();
+          ctx.moveTo(pad.left, py);
+          ctx.lineTo(pad.left + 6, py);
+          ctx.moveTo(pad.left + plotW, py);
+          ctx.lineTo(pad.left + plotW - 6, py);
+          ctx.stroke();
+
+          const label = val === 0 ? "0" : `${Math.round(val / 1000)}k`;
+          ctx.fillText(label, pad.left - 8, py);
+        }
+      } else {
+        for (let exp = 0; exp <= 6; exp++) {
+          const py = pad.top + plotH - (exp / 6) * plotH;
+          ctx.beginPath();
+          ctx.moveTo(pad.left, py);
+          ctx.lineTo(pad.left + 6, py);
+          ctx.moveTo(pad.left + plotW, py);
+          ctx.lineTo(pad.left + plotW - 6, py);
+          ctx.stroke();
+
+          ctx.fillText(`10^${exp}`, pad.left - 8, py);
+        }
+      }
+
+      // 軸標題
+      ctx.fillStyle = "#111111";
+      ctx.font = "700 12px 'Helvetica Neue', Arial, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Current Amplitude, I (mA)", pad.left + plotW / 2, pad.top + plotH + 26);
+
+      ctx.save();
+      ctx.translate(16, pad.top + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(
+        yScaleMode === "linear" ? "Counts per Bin (N = 10⁶)" : "Log₁₀ Counts per Bin",
+        0,
+        0
+      );
+      ctx.restore();
     }
 
-    // 示波器風格時域波形圖
-    function drawTimeSeries(mean, variance, skew) {
+    // 繪製純淨紙本風高解析時域波形圖 (Publication Trace Style)
+    function drawTrace(mean, variance, skew) {
       const dpr = window.devicePixelRatio || 1;
-      const rect = timeCanvas.getBoundingClientRect();
-      timeCanvas.width = rect.width * dpr;
-      timeCanvas.height = rect.height * dpr;
-      const ctx = timeCanvas.getContext("2d");
+      const rect = traceCanvas.getBoundingClientRect();
+      traceCanvas.width = rect.width * dpr;
+      traceCanvas.height = rect.height * dpr;
+      const ctx = traceCanvas.getContext("2d");
       ctx.scale(dpr, dpr);
 
       const W = rect.width;
       const H = rect.height;
-      const pad = { top: 8, right: 18, bottom: 20, left: 62 };
+      const pad = { top: 8, right: 20, bottom: 26, left: 68 };
       const plotW = W - pad.left - pad.right;
       const plotH = H - pad.top - pad.bottom;
 
       ctx.clearRect(0, 0, W, H);
-
-      // 深色示波器螢幕背景
-      ctx.fillStyle = "#111315";
+      ctx.fillStyle = "#fafaf9";
       ctx.fillRect(pad.left, pad.top, plotW, plotH);
 
       const { xi, omega, delta } = getSkewNormalParams(mean, variance, skew);
-      const sqrtOneMinusDelta2 = Math.sqrt(Math.max(0, 1 - delta * delta));
-      const nPoints = 500;
-      const samples = new Float32Array(nPoints);
+      const s1m2 = Math.sqrt(Math.max(0, 1 - delta * delta));
+      const nPts = 600;
+      const trace = new Float32Array(nPts);
 
-      for (let i = 0; i < nPoints; i++) {
-        const snStd = delta * Math.abs(Z0[i]) + sqrtOneMinusDelta2 * Z1[i];
-        samples[i] = xi + omega * snStd;
+      for (let i = 0; i < nPts; i++) {
+        const z = delta * Math.abs(Z0[i]) + s1m2 * Z1[i];
+        trace[i] = xi + omega * z;
       }
 
       const yMin = -10;
       const yMax = 25;
-      const yToPx = (y) => {
-        const clamped = Math.max(yMin, Math.min(yMax, y));
-        return pad.top + plotH - ((clamped - yMin) / (yMax - yMin)) * plotH;
+      const yToPx = (v) => {
+        const c = Math.max(yMin, Math.min(yMax, v));
+        return pad.top + plotH - ((c - yMin) / (yMax - yMin)) * plotH;
       };
 
-      // 示波器格線
-      ctx.strokeStyle = "#23272b";
+      // Y 軸網格與刻度
+      ctx.strokeStyle = "#e4e4e7";
       ctx.lineWidth = 1;
-      ctx.fillStyle = "#52525b";
-      ctx.font = "10px Consolas, monospace";
+      ctx.fillStyle = "#18181b";
+      ctx.font = "10.5px Consolas, monospace";
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
 
-      [-5, 5, 15, 25].forEach((val) => {
+      [-10, 0, 10, 20].forEach((val) => {
         const py = yToPx(val);
         ctx.beginPath();
         ctx.moveTo(pad.left, py);
         ctx.lineTo(pad.left + plotW, py);
         ctx.stroke();
-        ctx.fillText(`${val} mA`, pad.left - 8, py);
+        ctx.fillText(`${val}`, pad.left - 8, py);
       });
-
-      for (let g = 1; g < 10; g++) {
-        const gx = pad.left + (g / 10) * plotW;
-        ctx.beginPath();
-        ctx.moveTo(gx, pad.top);
-        ctx.lineTo(gx, pad.top + plotH);
-        ctx.stroke();
-      }
 
       // 平均值準星線
       const meanPy = yToPx(mean);
       ctx.save();
       ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = "#ef4444";
+      ctx.strokeStyle = "#991b1b";
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(pad.left, meanPy);
@@ -777,113 +1004,170 @@
       ctx.stroke();
       ctx.restore();
 
-      // 波形軌跡
+      // 高精細訊號折線
       ctx.beginPath();
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 1.1;
-      for (let i = 0; i < nPoints; i++) {
-        const px = pad.left + (i / (nPoints - 1)) * plotW;
-        const py = yToPx(samples[i]);
+      ctx.strokeStyle = "#115e59";
+      ctx.lineWidth = 1.05;
+      for (let i = 0; i < nPts; i++) {
+        const px = pad.left + (i / (nPts - 1)) * plotW;
+        const py = yToPx(trace[i]);
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
       ctx.stroke();
 
-      // 外框與時間刻度
-      ctx.strokeStyle = "#71717a";
+      // 四邊外框與時間軸刻度
+      ctx.strokeStyle = "#18181b";
+      ctx.lineWidth = 1.2;
       ctx.strokeRect(pad.left, pad.top, plotW, plotH);
 
-      ctx.fillStyle = "#52525b";
+      ctx.fillStyle = "#18181b";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       [0, 0.5, 1.0, 1.5, 2.0].forEach((t) => {
         const px = pad.left + (t / 2.0) * plotW;
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top + plotH);
+        ctx.lineTo(px, pad.top + plotH - 4);
+        ctx.stroke();
         ctx.fillText(`${t.toFixed(1)} ms`, px, pad.top + plotH + 5);
       });
+
+      ctx.save();
+      ctx.translate(16, pad.top + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.font = "700 11px 'Helvetica Neue', Arial, sans-serif";
+      ctx.fillText("I(t) (mA)", 0, 0);
+      ctx.restore();
     }
 
-    function updateAll() {
-      const mean = parseFloat(meanSlider.value);
-      const variance = parseFloat(varSlider.value);
-      const skew = parseFloat(skewSlider.value);
+    // 同步更新所有狀態與數值
+    function syncAndRender(source) {
+      let mean = parseFloat(source === "num" ? meanNum.value : meanSlider.value);
+      let variance = parseFloat(source === "num" ? varNum.value : varSlider.value);
+      let skew = parseFloat(source === "num" ? skewNum.value : skewSlider.value);
+
+      if (isNaN(mean)) mean = 5.0;
+      if (isNaN(variance)) variance = 4.0;
+      if (isNaN(skew)) skew = 0.0;
+
+      mean = Math.max(0, Math.min(15, mean));
+      variance = Math.max(0.5, Math.min(9.0, variance));
+      skew = Math.max(-0.9, Math.min(0.9, skew));
+
+      meanSlider.value = mean;
+      varSlider.value = variance;
+      skewSlider.value = skew;
+      meanNum.value = mean.toFixed(1);
+      varNum.value = variance.toFixed(1);
+      skewNum.value = skew.toFixed(1);
+
+      const { excessKurtosis, obsMean } = computeModel(mean, variance, skew);
       const std = Math.sqrt(variance);
       const m3 = skew * Math.pow(std, 3);
 
-      meanReadout.textContent = `${mean.toFixed(2)} mA`;
-      varReadout.textContent = `${variance.toFixed(2)} mA²`;
-      skewReadout.textContent = `${skew > 0 ? "+" : ""}${skew.toFixed(2)}`;
-
-      stdSummary.textContent = `${std.toFixed(2)} mA`;
-      m3Summary.textContent = `${m3 > 0 ? "+" : ""}${m3.toFixed(2)} mA³`;
+      statStd.textContent = `${std.toFixed(3)} mA`;
+      statM3.textContent = `${m3 >= 0 ? "+" : ""}${m3.toFixed(3)} mA³`;
+      statKurt.textContent = `${excessKurtosis >= 0 ? "+" : ""}${excessKurtosis.toFixed(3)}`;
+      statObsMean.textContent = `${obsMean.toFixed(3)} mA`;
 
       if (Math.abs(skew) < 0.05) {
-        shapeSummary.textContent = "Symmetric (高斯對稱)";
+        statRegime.textContent = "Gaussian (Symmetric)";
       } else if (skew > 0) {
-        shapeSummary.textContent = "Positive Skew (右長尾)";
+        statRegime.textContent = "Right-Skewed (γ₁ > 0)";
       } else {
-        shapeSummary.textContent = "Negative Skew (左長尾)";
+        statRegime.textContent = "Left-Skewed (γ₁ < 0)";
       }
 
-      computeDistribution(mean, variance, skew);
       drawHistogram(mean);
-      drawTimeSeries(mean, variance, skew);
+      drawTrace(mean, variance, skew);
     }
 
+    // 游標精確讀數
     histCanvas.addEventListener("mousemove", (e) => {
-      if (!chartGeometry || currentBins.length === 0) return;
+      if (!histGeom || currentBins.length === 0) return;
       const rect = histCanvas.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left;
-      const mouseY = e.clientY - rect.top;
-      const { pad, plotW, plotH } = chartGeometry;
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const { pad, plotW, plotH } = histGeom;
 
-      if (
-        mouseX < pad.left ||
-        mouseX > pad.left + plotW ||
-        mouseY < pad.top ||
-        mouseY > pad.top + plotH
-      ) {
-        tooltip.style.opacity = "0";
+      if (mx < pad.left || mx > pad.left + plotW || my < pad.top || my > pad.top + plotH) {
+        cursorReadout.style.opacity = "0";
         return;
       }
 
-      const ratio = (mouseX - pad.left) / plotW;
-      const binIndex = Math.min(NUM_BINS - 1, Math.max(0, Math.floor(ratio * NUM_BINS)));
-      const bin = currentBins[binIndex];
-      const pct = ((bin.count / N_SAMPLES) * 100).toFixed(2);
+      const ratio = (mx - pad.left) / plotW;
+      const idx = Math.min(NUM_BINS - 1, Math.max(0, Math.floor(ratio * NUM_BINS)));
+      const b = currentBins[idx];
+      const probDensity = b.count / (N_SAMPLES * BIN_WIDTH);
 
-      tooltip.innerHTML =
-        `Range: [${bin.x0.toFixed(1)}, ${bin.x1.toFixed(1)}) mA<br>` +
-        `Count: ${bin.count.toLocaleString()} (${pct}%)`;
-      tooltip.style.opacity = "1";
+      cursorReadout.innerHTML =
+        `BIN: [${b.x0.toFixed(1)}, ${b.x1.toFixed(1)}) mA<br>` +
+        `N_i: ${b.count.toLocaleString()} counts<br>` +
+        `PDF: ${probDensity.toFixed(4)} mA⁻¹`;
+      cursorReadout.style.opacity = "1";
 
-      const tipX = Math.min(rect.width - 185, mouseX + 12);
-      const tipY = Math.max(10, mouseY - 12);
-      tooltip.style.left = `${tipX}px`;
-      tooltip.style.top = `${tipY}px`;
+      const tx = Math.min(rect.width - 175, mx + 12);
+      const ty = Math.max(10, my - 12);
+      cursorReadout.style.left = `${tx}px`;
+      cursorReadout.style.top = `${ty}px`;
     });
 
     histCanvas.addEventListener("mouseleave", () => {
-      tooltip.style.opacity = "0";
+      cursorReadout.style.opacity = "0";
     });
 
-    meanSlider.addEventListener("input", updateAll);
-    varSlider.addEventListener("input", updateAll);
-    skewSlider.addEventListener("input", updateAll);
+    // 事件監聽
+    [meanSlider, varSlider, skewSlider].forEach((el) =>
+      el.addEventListener("input", () => syncAndRender("slider"))
+    );
+    [meanNum, varNum, skewNum].forEach((el) =>
+      el.addEventListener("change", () => syncAndRender("num"))
+    );
 
-    resampleBtn.addEventListener("click", () => {
-      generateNoisePool();
-      updateAll();
+    btnLinear.addEventListener("click", () => {
+      yScaleMode = "linear";
+      btnLinear.classList.add("active");
+      btnLog.classList.remove("active");
+      drawHistogram(parseFloat(meanSlider.value));
     });
 
-    resetBtn.addEventListener("click", () => {
+    btnLog.addEventListener("click", () => {
+      yScaleMode = "log";
+      btnLog.classList.add("active");
+      btnLinear.classList.remove("active");
+      drawHistogram(parseFloat(meanSlider.value));
+    });
+
+    btnLockRef.addEventListener("click", () => {
+      if (refCurve) {
+        refCurve = null;
+        btnLockRef.textContent = "鎖定對照基準線";
+        btnLockRef.classList.remove("active-ref");
+        refLegend.style.display = "none";
+      } else {
+        refCurve = currentCurve.map((pt) => ({ ...pt }));
+        btnLockRef.textContent = "清除對照基準線";
+        btnLockRef.classList.add("active-ref");
+        refLegend.style.display = "inline-flex";
+      }
+      drawHistogram(parseFloat(meanSlider.value));
+    });
+
+    btnResample.addEventListener("click", () => {
+      generateNoise();
+      syncAndRender("slider");
+    });
+
+    btnReset.addEventListener("click", () => {
       meanSlider.value = "5.0";
       varSlider.value = "4.0";
       skewSlider.value = "0.0";
-      updateAll();
+      syncAndRender("slider");
     });
 
-    window.addEventListener("resize", updateAll);
-    updateAll();
+    window.addEventListener("resize", () => syncAndRender("slider"));
+    syncAndRender("slider");
   </script>
 </body>
 </html>
