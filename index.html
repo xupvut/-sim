@@ -54,7 +54,7 @@
     /* 主框架：硬邊框、無圓角、無陰影 */
     .frame {
       width: 100%;
-      max-width: 1140px;
+      max-width: 1120px;
       background: var(--bg-surface);
       border: 1.5px solid var(--border-strong);
     }
@@ -162,16 +162,15 @@
 
     .fig-tools {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
     }
 
     .legend-strip {
       display: flex;
       align-items: center;
-      gap: 10px;
-      font-size: 0.72rem;
+      gap: 12px;
+      font-size: 0.73rem;
       color: var(--ink-2);
     }
 
@@ -194,12 +193,6 @@
       background: var(--accent-navy);
     }
 
-    .leg-line-teal {
-      width: 15px;
-      height: 2px;
-      background: var(--accent-teal);
-    }
-
     .leg-line-ref {
       width: 15px;
       height: 0;
@@ -209,18 +202,18 @@
     .leg-line-mean {
       width: 15px;
       height: 0;
-      border-top: 1.5px dashed var(--accent-crimson);
+      border-top: 1.5px dotted var(--accent-crimson);
     }
 
-    /* 模式切換按鈕 */
+    /* 模式切換按鈕（Linear / Log10） */
     .toggle-group {
       display: inline-flex;
       border: 1px solid var(--border-strong);
     }
 
     .toggle-btn {
-      padding: 2px 7px;
-      font-size: 0.68rem;
+      padding: 2px 8px;
+      font-size: 0.7rem;
       font-weight: 600;
       background: #ffffff;
       color: var(--ink-2);
@@ -243,12 +236,12 @@
     }
 
     #histCanvas {
-      height: 320px;
+      height: 350px;
       cursor: crosshair;
     }
 
     #traceCanvas {
-      height: 185px;
+      height: 128px;
     }
 
     /* 游標十字準星與數據讀出框 */
@@ -449,9 +442,9 @@
         <h1 class="sys-title">電流統計直方圖與前三階統計矩分析儀 (Statistical Moments Analyzer)</h1>
       </div>
       <div class="sys-meta mono">
-        <span>RATE <b>500 kS/s</b></span>
+        <span>SAMPLES <b>N = 1.00×10⁶</b></span>
         <span>BIN WIDTH <b>ΔI = 0.50 mA</b></span>
-        <span id="metaWindow">WINDOW <b>Δt = 200 ms (1.00×10⁵ pts)</b></span>
+        <span>WINDOW <b>Δt = 2.00 ms</b></span>
       </div>
     </header>
 
@@ -481,27 +474,13 @@
           <div id="cursorReadout" class="mono"></div>
         </div>
 
-        <!-- 圖 2：200ms 時域電流訊號（可切換無啁啾平線 / 相干態啁啾 / 壓縮態呼吸） -->
+        <!-- 圖 2：時域電流訊號 -->
         <div class="fig-container">
           <div class="fig-bar">
             <div class="fig-caption">
-              <strong>FIG. 2</strong> — 時域電流漲落序列 (<span class="serif-math">I</span>(<span class="serif-math">t</span>), 500 kS/s)
+              <strong>FIG. 2</strong> — 時域電流漲落序列 (<span class="serif-math">I</span>(<span class="serif-math">t</span>), 500 kS/s 連續採樣片段)
             </div>
-            <div class="fig-tools">
-              <div class="legend-strip">
-                <span class="leg-item"><i class="leg-line-teal"></i>漲落 I(t)</span>
-                <span class="leg-item"><i class="leg-line-mean"></i>期望包絡 ⟨I(t)⟩</span>
-              </div>
-              <div class="toggle-group mono" role="group" aria-label="Signal Waveform">
-                <button type="button" class="toggle-btn active" id="btnWaveFlat">FLAT 無啁啾</button>
-                <button type="button" class="toggle-btn" id="btnWaveChirp">CHIRP 相干態</button>
-                <button type="button" class="toggle-btn" id="btnWaveSqueezed">SQUEEZED 壓縮態</button>
-              </div>
-              <div class="toggle-group mono" role="group" aria-label="Time Window">
-                <button type="button" class="toggle-btn active" id="btnWin200">200 ms</button>
-                <button type="button" class="toggle-btn" id="btnWin2">2.0 ms ZOOM</button>
-              </div>
-            </div>
+            <span class="mono" style="font-size: 0.71rem; color: var(--ink-3);">COUPLING: DC | RANGE: [-10, +25] mA</span>
           </div>
           <canvas id="traceCanvas"></canvas>
         </div>
@@ -624,15 +603,6 @@
 
     const btnLinear = document.getElementById("btnLinear");
     const btnLog = document.getElementById("btnLog");
-
-    const btnWaveFlat = document.getElementById("btnWaveFlat");
-    const btnWaveChirp = document.getElementById("btnWaveChirp");
-    const btnWaveSqueezed = document.getElementById("btnWaveSqueezed");
-
-    const btnWin200 = document.getElementById("btnWin200");
-    const btnWin2 = document.getElementById("btnWin2");
-    const metaWindow = document.getElementById("metaWindow");
-
     const btnLockRef = document.getElementById("btnLockRef");
     const btnResample = document.getElementById("btnResample");
     const btnReset = document.getElementById("btnReset");
@@ -644,17 +614,14 @@
 
     // 狀態變數
     let yScaleMode = "linear"; // 'linear' | 'log'
-    let waveType = "flat"; // 'flat' | 'chirp' | 'squeezed'
-    let timeWindow = "200"; // '200' | '2'
     let refCurve = null;
     let currentBins = [];
     let currentCurve = [];
     let histGeom = null;
 
-    // 高密度亂數池
-    const TRACE_PTS = 4800;
-    const Z0 = new Float32Array(TRACE_PTS);
-    const Z1 = new Float32Array(TRACE_PTS);
+    // 亂數池 (Box-Muller)
+    const Z0 = new Float32Array(2000);
+    const Z1 = new Float32Array(2000);
     const BIN_NOISE = new Float32Array(NUM_BINS);
 
     function generateNoise() {
@@ -708,6 +675,7 @@
       const varZ = 1 - meanZ * meanZ;
       const omega = sigma / Math.sqrt(varZ);
       const xi = mean - omega * meanZ;
+      // Skew-Normal 理論超額峰度 gamma2 = 2*(pi - 3) * (meanZ^4) / (varZ^2)
       const excessKurtosis = (2 * (Math.PI - 3) * Math.pow(meanZ, 4)) / Math.pow(varZ, 2);
       return { xi, omega, alpha, delta, excessKurtosis };
     }
@@ -715,27 +683,6 @@
     function skewNormalPdf(x, xi, omega, alpha) {
       const z = (x - xi) / omega;
       return (2 / omega) * stdNormPdf(z) * stdNormCdf(alpha * z);
-    }
-
-    // 雙黑洞併合啁啾與振鈴相位與波形計算
-    function getChirpState(t_ms, gain = 1.0) {
-      if (waveType === "flat") {
-        return { signal: 0, phase: 0 };
-      }
-      const tc = 176.0;
-      if (t_ms < tc) {
-        const tau = (tc - t_ms) / tc;
-        const taper = Math.min(1.0, t_ms / 14.0);
-        const phase = -62.0 * Math.pow(tau, 0.62) + 62.0;
-        const amp = gain * taper * (0.75 + 6.5 * Math.pow(1.0 - tau, 2.15));
-        return { signal: amp * Math.sin(phase), phase };
-      } else {
-        const dt = t_ms - tc;
-        const amp = gain * 7.25 * Math.exp(-dt / 4.2);
-        const omegaRing = 2.0 * Math.PI * 0.175;
-        const phase = 62.0 + omegaRing * dt;
-        return { signal: amp * Math.sin(phase), phase };
-      }
     }
 
     // 計算直方圖區間與理論曲線
@@ -776,7 +723,7 @@
       return { ...params, obsMean };
     }
 
-    // 繪製出版級四邊封閉座標軸 + 向內刻度
+    // 繪製出版級四邊封閉座標軸 + 向內刻度 (Boxed Axes with Inward Ticks)
     function drawHistogram(mean) {
       const dpr = window.devicePixelRatio || 1;
       const rect = histCanvas.getBoundingClientRect();
@@ -808,9 +755,10 @@
         yMaxLinear = Math.max(120000, Math.ceil(peak / 25000) * 25000);
         yToPx = (count) => pad.top + plotH - (Math.max(0, count) / yMaxLinear) * plotH;
       } else {
+        // Log10 模式：顯示 10^0 (1) 至 10^6 (1,000,000)
         yToPx = (count) => {
           const val = Math.max(1, count);
-          const logVal = Math.log10(val);
+          const logVal = Math.log10(val); // 0 ~ 6
           return pad.top + plotH - (logVal / 6) * plotH;
         };
       }
@@ -838,7 +786,7 @@
         }
       }
 
-      // 2. 繪製直方圖長條
+      // 2. 繪製直方圖長條 (中性科研灰 + 細實邊)
       for (const b of currentBins) {
         if (yScaleMode === "log" && b.count < 1) continue;
         const px0 = xToPx(b.x0);
@@ -877,7 +825,7 @@
         ctx.restore();
       }
 
-      // 4. 繪製當前理論分布曲線
+      // 4. 繪製當前理論分布曲線 (深海軍藍實線)
       ctx.beginPath();
       ctx.strokeStyle = "#0f294a";
       ctx.lineWidth = 2.2;
@@ -912,11 +860,12 @@
       ctx.fillText(`μ = ${mean.toFixed(2)} mA`, meanPx + (mean > 19.5 ? -5 : 5), pad.top + 13);
       ctx.restore();
 
-      // 6. 繪製四邊封閉座標框與向內刻度
+      // 6. 繪製四邊封閉座標框與向內刻度 (Inward Major & Minor Ticks)
       ctx.strokeStyle = "#18181b";
       ctx.lineWidth = 1.25;
       ctx.strokeRect(pad.left, pad.top, plotW, plotH);
 
+      // X 軸主次刻度 (上下兩側皆向內畫刻度，符合 Physical Review 規範)
       ctx.fillStyle = "#18181b";
       ctx.font = "11px Consolas, monospace";
       ctx.textAlign = "center";
@@ -928,8 +877,10 @@
         const tickLen = isMajor ? 6 : 3;
 
         ctx.beginPath();
+        // 下軸向內
         ctx.moveTo(px, pad.top + plotH);
         ctx.lineTo(px, pad.top + plotH - tickLen);
+        // 上軸向內
         ctx.moveTo(px, pad.top);
         ctx.lineTo(px, pad.top + tickLen);
         ctx.stroke();
@@ -939,6 +890,7 @@
         }
       }
 
+      // Y 軸刻度與數字
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
       if (yScaleMode === "linear") {
@@ -970,6 +922,7 @@
         }
       }
 
+      // 軸標題
       ctx.fillStyle = "#111111";
       ctx.font = "700 12px 'Helvetica Neue', Arial, sans-serif";
       ctx.textAlign = "center";
@@ -986,7 +939,7 @@
       ctx.restore();
     }
 
-    // 繪製時域電流序列（支援 FLAT 無啁啾 / CHIRP 相干態 / SQUEEZED 壓縮態）
+    // 繪製純淨紙本風高解析時域波形圖 (Publication Trace Style)
     function drawTrace(mean, variance, skew) {
       const dpr = window.devicePixelRatio || 1;
       const rect = traceCanvas.getBoundingClientRect();
@@ -997,7 +950,7 @@
 
       const W = rect.width;
       const H = rect.height;
-      const pad = { top: 12, right: 20, bottom: 34, left: 68 };
+      const pad = { top: 8, right: 20, bottom: 26, left: 68 };
       const plotW = W - pad.left - pad.right;
       const plotH = H - pad.top - pad.bottom;
 
@@ -1007,11 +960,13 @@
 
       const { xi, omega, delta } = getSkewNormalParams(mean, variance, skew);
       const s1m2 = Math.sqrt(Math.max(0, 1 - delta * delta));
+      const nPts = 600;
+      const trace = new Float32Array(nPts);
 
-      const tStart = timeWindow === "200" ? 0.0 : 148.0;
-      const tEnd = timeWindow === "200" ? 200.0 : 150.0;
-      const nPts = timeWindow === "200" ? TRACE_PTS : 1000;
-      const gain = waveType === "squeezed" ? 1.45 : 1.0;
+      for (let i = 0; i < nPts; i++) {
+        const z = delta * Math.abs(Z0[i]) + s1m2 * Z1[i];
+        trace[i] = xi + omega * z;
+      }
 
       const yMin = -10;
       const yMax = 25;
@@ -1019,9 +974,8 @@
         const c = Math.max(yMin, Math.min(yMax, v));
         return pad.top + plotH - ((c - yMin) / (yMax - yMin)) * plotH;
       };
-      const tToPx = (t) => pad.left + ((t - tStart) / (tEnd - tStart)) * plotW;
 
-      // 1. Y 軸輔助網格與數字
+      // Y 軸網格與刻度
       ctx.strokeStyle = "#e4e4e7";
       ctx.lineWidth = 1;
       ctx.fillStyle = "#18181b";
@@ -1029,148 +983,55 @@
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
 
-      [-10, -5, 0, 5, 10, 15, 20, 25].forEach((val) => {
+      [-10, 0, 10, 20].forEach((val) => {
         const py = yToPx(val);
         ctx.beginPath();
         ctx.moveTo(pad.left, py);
         ctx.lineTo(pad.left + plotW, py);
         ctx.stroke();
-        if (val % 10 === 0 || val === 5) {
-          ctx.fillText(`${val}`, pad.left - 8, py);
-        }
+        ctx.fillText(`${val}`, pad.left - 8, py);
       });
 
-      // 2. 直流基準線 (μ)
-      const dcPy = yToPx(mean);
+      // 平均值準星線
+      const meanPy = yToPx(mean);
       ctx.save();
-      ctx.setLineDash([2, 3]);
-      ctx.strokeStyle = "#71717a";
-      ctx.lineWidth = 1.0;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = "#991b1b";
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(pad.left, dcPy);
-      ctx.lineTo(pad.left + plotW, dcPy);
+      ctx.moveTo(pad.left, meanPy);
+      ctx.lineTo(pad.left + plotW, meanPy);
       ctx.stroke();
       ctx.restore();
 
-      // 3. 繪製高速採樣量子漲落序列 I(t)
+      // 高精細訊號折線
       ctx.beginPath();
-      ctx.strokeStyle = "rgba(17, 94, 89, 0.85)";
-      ctx.lineWidth = timeWindow === "200" ? 0.75 : 1.1;
-
+      ctx.strokeStyle = "#115e59";
+      ctx.lineWidth = 1.05;
       for (let i = 0; i < nPts; i++) {
-        const t = tStart + (i / (nPts - 1)) * (tEnd - tStart);
-        const z = delta * Math.abs(Z0[i]) + s1m2 * Z1[i];
-        let noiseOffset = (xi + omega * z) - mean;
-
-        const { signal, phase } = getChirpState(t, gain);
-
-        // 若為壓縮態，雜訊寬度隨相位週期性「極窄 ↔ 極胖」呼吸
-        if (waveType === "squeezed") {
-          const squeezeFactor = 0.25 + 1.45 * Math.pow(Math.sin(phase), 2);
-          noiseOffset *= squeezeFactor;
-        }
-
-        const val = mean + signal + noiseOffset;
-        const px = tToPx(t);
-        const py = yToPx(val);
+        const px = pad.left + (i / (nPts - 1)) * plotW;
+        const py = yToPx(trace[i]);
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
       ctx.stroke();
 
-      // 4. 繪製宏觀期望包絡 ⟨I(t)⟩ 紅虛線
-      ctx.save();
-      ctx.beginPath();
-      ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = "#991b1b";
-      ctx.lineWidth = 1.65;
-      const envSteps = 800;
-      for (let s = 0; s <= envSteps; s++) {
-        const t = tStart + (s / envSteps) * (tEnd - tStart);
-        const { signal } = getChirpState(t, gain);
-        const envVal = mean + signal;
-        const px = tToPx(t);
-        const py = yToPx(envVal);
-        if (s === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-      ctx.restore();
-
-      // 5. 在 200ms 全景模式下標示 2.0ms 局部快照視窗 (148~150ms)
-      if (timeWindow === "200") {
-        const xWin0 = tToPx(148.0);
-        const xWin1 = tToPx(150.0);
-        const boxW = Math.max(4, xWin1 - xWin0);
-        ctx.save();
-        ctx.fillStyle = "rgba(153, 27, 27, 0.12)";
-        ctx.fillRect(xWin0, pad.top + 16, boxW, plotH - 32);
-        ctx.strokeStyle = "#991b1b";
-        ctx.lineWidth = 1.1;
-        ctx.strokeRect(xWin0, pad.top + 16, boxW, plotH - 32);
-
-        ctx.fillStyle = "#991b1b";
-        ctx.font = "700 10px Consolas, monospace";
-        ctx.textAlign = "center";
-        ctx.fillText("2.0 ms", xWin0 + boxW / 2, pad.top + 11);
-        ctx.restore();
-      }
-
-      // 6. 四邊封閉座標軸與時間刻度
+      // 四邊外框與時間軸刻度
       ctx.strokeStyle = "#18181b";
-      ctx.lineWidth = 1.25;
+      ctx.lineWidth = 1.2;
       ctx.strokeRect(pad.left, pad.top, plotW, plotH);
 
       ctx.fillStyle = "#18181b";
-      ctx.font = "10.5px Consolas, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-
-      if (timeWindow === "200") {
-        for (let t = 0; t <= 200; t += 10) {
-          const px = tToPx(t);
-          const isMajor = t % 20 === 0;
-          const tickLen = isMajor ? 5 : 2.5;
-          ctx.beginPath();
-          ctx.moveTo(px, pad.top + plotH);
-          ctx.lineTo(px, pad.top + plotH - tickLen);
-          ctx.moveTo(px, pad.top);
-          ctx.lineTo(px, pad.top + tickLen);
-          ctx.stroke();
-
-          if (isMajor) {
-            ctx.fillText(`${t}`, px, pad.top + plotH + 5);
-          }
-        }
-      } else {
-        [148.0, 148.5, 149.0, 149.5, 150.0].forEach((t) => {
-          const px = tToPx(t);
-          ctx.beginPath();
-          ctx.moveTo(px, pad.top + plotH);
-          ctx.lineTo(px, pad.top + plotH - 5);
-          ctx.moveTo(px, pad.top);
-          ctx.lineTo(px, pad.top + 5);
-          ctx.stroke();
-          ctx.fillText(`${t.toFixed(1)}`, px, pad.top + plotH + 5);
-        });
-      }
-
-      // 軸標題動態反映當前物理態
-      let xTitle = "";
-      if (timeWindow === "2") {
-        xTitle = "Time, t (ms) — Zoomed 2.0 ms Snapshot Window (148.0 – 150.0 ms)";
-      } else if (waveType === "flat") {
-        xTitle = "Time, t (ms) — Stationary Background (Vacuum / Thermal CGWB, ⟨I(t)⟩ = const.)";
-      } else if (waveType === "chirp") {
-        xTitle = "Time, t (ms) — Coherent State Chirp & Ringdown (0 – 200 ms)";
-      } else {
-        xTitle = "Time, t (ms) — Squeezed State: cosh(r) Amplified Chirp + Periodic Noise Breathing";
-      }
-
-      ctx.fillStyle = "#111111";
-      ctx.font = "700 11.5px 'Helvetica Neue', Arial, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(xTitle, pad.left + plotW / 2, pad.top + plotH + 19);
+      [0, 0.5, 1.0, 1.5, 2.0].forEach((t) => {
+        const px = pad.left + (t / 2.0) * plotW;
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top + plotH);
+        ctx.lineTo(px, pad.top + plotH - 4);
+        ctx.stroke();
+        ctx.fillText(`${t.toFixed(1)} ms`, px, pad.top + plotH + 5);
+      });
 
       ctx.save();
       ctx.translate(16, pad.top + plotH / 2);
@@ -1256,7 +1117,7 @@
       cursorReadout.style.opacity = "0";
     });
 
-    // 滑桿與輸入框事件
+    // 事件監聽
     [meanSlider, varSlider, skewSlider].forEach((el) =>
       el.addEventListener("input", () => syncAndRender("slider"))
     );
@@ -1264,7 +1125,6 @@
       el.addEventListener("change", () => syncAndRender("num"))
     );
 
-    // Y 軸比例切換
     btnLinear.addEventListener("click", () => {
       yScaleMode = "linear";
       btnLinear.classList.add("active");
@@ -1277,48 +1137,6 @@
       btnLog.classList.add("active");
       btnLinear.classList.remove("active");
       drawHistogram(parseFloat(meanSlider.value));
-    });
-
-    // 波形模式切換 (FLAT / CHIRP / SQUEEZED)
-    function setWaveType(type) {
-      waveType = type;
-      btnWaveFlat.classList.toggle("active", type === "flat");
-      btnWaveChirp.classList.toggle("active", type === "chirp");
-      btnWaveSqueezed.classList.toggle("active", type === "squeezed");
-      drawTrace(
-        parseFloat(meanSlider.value),
-        parseFloat(varSlider.value),
-        parseFloat(skewSlider.value)
-      );
-    }
-
-    btnWaveFlat.addEventListener("click", () => setWaveType("flat"));
-    btnWaveChirp.addEventListener("click", () => setWaveType("chirp"));
-    btnWaveSqueezed.addEventListener("click", () => setWaveType("squeezed"));
-
-    // 時間窗口切換 (200 ms / 2.0 ms ZOOM)
-    btnWin200.addEventListener("click", () => {
-      timeWindow = "200";
-      btnWin200.classList.add("active");
-      btnWin2.classList.remove("active");
-      metaWindow.innerHTML = "WINDOW <b>Δt = 200 ms (1.00×10⁵ pts)</b>";
-      drawTrace(
-        parseFloat(meanSlider.value),
-        parseFloat(varSlider.value),
-        parseFloat(skewSlider.value)
-      );
-    });
-
-    btnWin2.addEventListener("click", () => {
-      timeWindow = "2";
-      btnWin2.classList.add("active");
-      btnWin200.classList.remove("active");
-      metaWindow.innerHTML = "WINDOW <b>Δt = 2.00 ms (1,000 pts)</b>";
-      drawTrace(
-        parseFloat(meanSlider.value),
-        parseFloat(varSlider.value),
-        parseFloat(skewSlider.value)
-      );
     });
 
     btnLockRef.addEventListener("click", () => {
@@ -1345,7 +1163,6 @@
       meanSlider.value = "5.0";
       varSlider.value = "4.0";
       skewSlider.value = "0.0";
-      setWaveType("flat");
       syncAndRender("slider");
     });
 
