@@ -193,6 +193,12 @@
       background: var(--accent-navy);
     }
 
+    .leg-line-teal {
+      width: 15px;
+      height: 2px;
+      background: var(--accent-teal);
+    }
+
     .leg-line-ref {
       width: 15px;
       height: 0;
@@ -202,10 +208,10 @@
     .leg-line-mean {
       width: 15px;
       height: 0;
-      border-top: 1.5px dotted var(--accent-crimson);
+      border-top: 1.5px dashed var(--accent-crimson);
     }
 
-    /* 模式切換按鈕（Linear / Log10） */
+    /* 模式切換按鈕 */
     .toggle-group {
       display: inline-flex;
       border: 1px solid var(--border-strong);
@@ -236,12 +242,12 @@
     }
 
     #histCanvas {
-      height: 350px;
+      height: 320px;
       cursor: crosshair;
     }
 
     #traceCanvas {
-      height: 128px;
+      height: 185px;
     }
 
     /* 游標十字準星與數據讀出框 */
@@ -442,9 +448,9 @@
         <h1 class="sys-title">電流統計直方圖與前三階統計矩分析儀 (Statistical Moments Analyzer)</h1>
       </div>
       <div class="sys-meta mono">
-        <span>SAMPLES <b>N = 1.00×10⁶</b></span>
+        <span>RATE <b>500 kS/s</b></span>
         <span>BIN WIDTH <b>ΔI = 0.50 mA</b></span>
-        <span>WINDOW <b>Δt = 2.00 ms</b></span>
+        <span id="metaWindow">WINDOW <b>Δt = 200 ms (1.00×10⁵ pts)</b></span>
       </div>
     </header>
 
@@ -474,13 +480,22 @@
           <div id="cursorReadout" class="mono"></div>
         </div>
 
-        <!-- 圖 2：時域電流訊號 -->
+        <!-- 圖 2：200ms 時域電流訊號（含 2.0ms 局部放大切換） -->
         <div class="fig-container">
           <div class="fig-bar">
             <div class="fig-caption">
               <strong>FIG. 2</strong> — 時域電流漲落序列 (<span class="serif-math">I</span>(<span class="serif-math">t</span>), 500 kS/s 連續採樣片段)
             </div>
-            <span class="mono" style="font-size: 0.71rem; color: var(--ink-3);">COUPLING: DC | RANGE: [-10, +25] mA</span>
+            <div class="fig-tools">
+              <div class="legend-strip">
+                <span class="leg-item"><i class="leg-line-teal"></i>量子漲落 I(t)</span>
+                <span class="leg-item"><i class="leg-line-mean"></i>啁啾包絡 ⟨I(t)⟩</span>
+              </div>
+              <div class="toggle-group mono" role="group" aria-label="Time Window">
+                <button type="button" class="toggle-btn active" id="btnChirp200">200 ms CHIRP</button>
+                <button type="button" class="toggle-btn" id="btnZoom2">2.0 ms ZOOM</button>
+              </div>
+            </div>
           </div>
           <canvas id="traceCanvas"></canvas>
         </div>
@@ -603,6 +618,10 @@
 
     const btnLinear = document.getElementById("btnLinear");
     const btnLog = document.getElementById("btnLog");
+    const btnChirp200 = document.getElementById("btnChirp200");
+    const btnZoom2 = document.getElementById("btnZoom2");
+    const metaWindow = document.getElementById("metaWindow");
+
     const btnLockRef = document.getElementById("btnLockRef");
     const btnResample = document.getElementById("btnResample");
     const btnReset = document.getElementById("btnReset");
@@ -614,14 +633,16 @@
 
     // 狀態變數
     let yScaleMode = "linear"; // 'linear' | 'log'
+    let traceMode = "chirp200"; // 'chirp200' | 'zoom2'
     let refCurve = null;
     let currentBins = [];
     let currentCurve = [];
     let histGeom = null;
 
-    // 亂數池 (Box-Muller)
-    const Z0 = new Float32Array(2000);
-    const Z1 = new Float32Array(2000);
+    // 高密度亂數池 (支援 200 ms @ 500 kS/s 高精細渲染)
+    const TRACE_PTS = 4800;
+    const Z0 = new Float32Array(TRACE_PTS);
+    const Z1 = new Float32Array(TRACE_PTS);
     const BIN_NOISE = new Float32Array(NUM_BINS);
 
     function generateNoise() {
@@ -675,7 +696,6 @@
       const varZ = 1 - meanZ * meanZ;
       const omega = sigma / Math.sqrt(varZ);
       const xi = mean - omega * meanZ;
-      // Skew-Normal 理論超額峰度 gamma2 = 2*(pi - 3) * (meanZ^4) / (varZ^2)
       const excessKurtosis = (2 * (Math.PI - 3) * Math.pow(meanZ, 4)) / Math.pow(varZ, 2);
       return { xi, omega, alpha, delta, excessKurtosis };
     }
@@ -683,6 +703,25 @@
     function skewNormalPdf(x, xi, omega, alpha) {
       const z = (x - xi) / omega;
       return (2 / omega) * stdNormPdf(z) * stdNormCdf(alpha * z);
+    }
+
+    // 計算雙黑洞併合啁啾 (Chirp + Ringdown) 波形在時刻 t_ms (0 ~ 200 ms) 的相位偏移 (mA)
+    function chirpSignal(t_ms) {
+      const tc = 176.0; // 併合瞬間 (ms)
+      if (t_ms < tc) {
+        const tau = (tc - t_ms) / tc; // 1 -> 0
+        const taper = Math.min(1.0, t_ms / 14.0); // 起始平滑淡入
+        // 頻率隨 (tc - t)^(-3/8) 升高，振幅隨 (tc - t)^(-1/4) 增大
+        const phase = -62.0 * Math.pow(tau, 0.62) + 62.0;
+        const amp = taper * (0.85 + 7.65 * Math.pow(1.0 - tau, 2.15));
+        return amp * Math.sin(phase);
+      } else {
+        // 併合後黑洞振鈴 (Quasi-Normal Mode Ringdown)
+        const dt = t_ms - tc;
+        const amp = 8.5 * Math.exp(-dt / 4.2);
+        const omegaRing = 2.0 * Math.PI * 0.175;
+        return amp * Math.sin(62.0 + omegaRing * dt);
+      }
     }
 
     // 計算直方圖區間與理論曲線
@@ -755,10 +794,9 @@
         yMaxLinear = Math.max(120000, Math.ceil(peak / 25000) * 25000);
         yToPx = (count) => pad.top + plotH - (Math.max(0, count) / yMaxLinear) * plotH;
       } else {
-        // Log10 模式：顯示 10^0 (1) 至 10^6 (1,000,000)
         yToPx = (count) => {
           const val = Math.max(1, count);
-          const logVal = Math.log10(val); // 0 ~ 6
+          const logVal = Math.log10(val);
           return pad.top + plotH - (logVal / 6) * plotH;
         };
       }
@@ -786,7 +824,7 @@
         }
       }
 
-      // 2. 繪製直方圖長條 (中性科研灰 + 細實邊)
+      // 2. 繪製直方圖長條
       for (const b of currentBins) {
         if (yScaleMode === "log" && b.count < 1) continue;
         const px0 = xToPx(b.x0);
@@ -825,7 +863,7 @@
         ctx.restore();
       }
 
-      // 4. 繪製當前理論分布曲線 (深海軍藍實線)
+      // 4. 繪製當前理論分布曲線
       ctx.beginPath();
       ctx.strokeStyle = "#0f294a";
       ctx.lineWidth = 2.2;
@@ -860,12 +898,11 @@
       ctx.fillText(`μ = ${mean.toFixed(2)} mA`, meanPx + (mean > 19.5 ? -5 : 5), pad.top + 13);
       ctx.restore();
 
-      // 6. 繪製四邊封閉座標框與向內刻度 (Inward Major & Minor Ticks)
+      // 6. 繪製四邊封閉座標框與向內刻度
       ctx.strokeStyle = "#18181b";
       ctx.lineWidth = 1.25;
       ctx.strokeRect(pad.left, pad.top, plotW, plotH);
 
-      // X 軸主次刻度 (上下兩側皆向內畫刻度，符合 Physical Review 規範)
       ctx.fillStyle = "#18181b";
       ctx.font = "11px Consolas, monospace";
       ctx.textAlign = "center";
@@ -877,10 +914,8 @@
         const tickLen = isMajor ? 6 : 3;
 
         ctx.beginPath();
-        // 下軸向內
         ctx.moveTo(px, pad.top + plotH);
         ctx.lineTo(px, pad.top + plotH - tickLen);
-        // 上軸向內
         ctx.moveTo(px, pad.top);
         ctx.lineTo(px, pad.top + tickLen);
         ctx.stroke();
@@ -890,7 +925,6 @@
         }
       }
 
-      // Y 軸刻度與數字
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
       if (yScaleMode === "linear") {
@@ -922,7 +956,6 @@
         }
       }
 
-      // 軸標題
       ctx.fillStyle = "#111111";
       ctx.font = "700 12px 'Helvetica Neue', Arial, sans-serif";
       ctx.textAlign = "center";
@@ -939,7 +972,7 @@
       ctx.restore();
     }
 
-    // 繪製純淨紙本風高解析時域波形圖 (Publication Trace Style)
+    // 繪製 200ms 完整啁啾時域電流序列（含 2.0ms 局部視窗標記與切換）
     function drawTrace(mean, variance, skew) {
       const dpr = window.devicePixelRatio || 1;
       const rect = traceCanvas.getBoundingClientRect();
@@ -950,7 +983,7 @@
 
       const W = rect.width;
       const H = rect.height;
-      const pad = { top: 8, right: 20, bottom: 26, left: 68 };
+      const pad = { top: 12, right: 20, bottom: 34, left: 68 };
       const plotW = W - pad.left - pad.right;
       const plotH = H - pad.top - pad.bottom;
 
@@ -960,13 +993,11 @@
 
       const { xi, omega, delta } = getSkewNormalParams(mean, variance, skew);
       const s1m2 = Math.sqrt(Math.max(0, 1 - delta * delta));
-      const nPts = 600;
-      const trace = new Float32Array(nPts);
 
-      for (let i = 0; i < nPts; i++) {
-        const z = delta * Math.abs(Z0[i]) + s1m2 * Z1[i];
-        trace[i] = xi + omega * z;
-      }
+      // 時間窗口範圍設定
+      const tStart = traceMode === "chirp200" ? 0.0 : 148.0;
+      const tEnd = traceMode === "chirp200" ? 200.0 : 150.0;
+      const nPts = traceMode === "chirp200" ? TRACE_PTS : 1000;
 
       const yMin = -10;
       const yMax = 25;
@@ -974,8 +1005,9 @@
         const c = Math.max(yMin, Math.min(yMax, v));
         return pad.top + plotH - ((c - yMin) / (yMax - yMin)) * plotH;
       };
+      const tToPx = (t) => pad.left + ((t - tStart) / (tEnd - tStart)) * plotW;
 
-      // Y 軸網格與刻度
+      // 1. Y 軸輔助網格與數字
       ctx.strokeStyle = "#e4e4e7";
       ctx.lineWidth = 1;
       ctx.fillStyle = "#18181b";
@@ -983,55 +1015,133 @@
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
 
-      [-10, 0, 10, 20].forEach((val) => {
+      [-10, -5, 0, 5, 10, 15, 20, 25].forEach((val) => {
         const py = yToPx(val);
         ctx.beginPath();
         ctx.moveTo(pad.left, py);
         ctx.lineTo(pad.left + plotW, py);
         ctx.stroke();
-        ctx.fillText(`${val}`, pad.left - 8, py);
+        if (val % 10 === 0 || val === 5) {
+          ctx.fillText(`${val}`, pad.left - 8, py);
+        }
       });
 
-      // 平均值準星線
-      const meanPy = yToPx(mean);
+      // 2. 直流基準線 (μ)
+      const dcPy = yToPx(mean);
       ctx.save();
-      ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = "#991b1b";
-      ctx.lineWidth = 1.2;
+      ctx.setLineDash([2, 3]);
+      ctx.strokeStyle = "#71717a";
+      ctx.lineWidth = 1.0;
       ctx.beginPath();
-      ctx.moveTo(pad.left, meanPy);
-      ctx.lineTo(pad.left + plotW, meanPy);
+      ctx.moveTo(pad.left, dcPy);
+      ctx.lineTo(pad.left + plotW, dcPy);
       ctx.stroke();
       ctx.restore();
 
-      // 高精細訊號折線
+      // 3. 繪製高速採樣量子漲落序列 I(t) (500 kS/s)
       ctx.beginPath();
-      ctx.strokeStyle = "#115e59";
-      ctx.lineWidth = 1.05;
+      ctx.strokeStyle = "rgba(17, 94, 89, 0.85)";
+      ctx.lineWidth = traceMode === "chirp200" ? 0.75 : 1.1;
+
       for (let i = 0; i < nPts; i++) {
-        const px = pad.left + (i / (nPts - 1)) * plotW;
-        const py = yToPx(trace[i]);
+        const t = tStart + (i / (nPts - 1)) * (tEnd - tStart);
+        const z = delta * Math.abs(Z0[i]) + s1m2 * Z1[i];
+        const noiseOffset = (xi + omega * z) - mean;
+        const val = mean + chirpSignal(t) + noiseOffset;
+        const px = tToPx(t);
+        const py = yToPx(val);
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
       ctx.stroke();
 
-      // 四邊外框與時間軸刻度
+      // 4. 繪製宏觀啁啾引力波瞬時期望值 ⟨I(t)⟩ 紅虛線
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = "#991b1b";
+      ctx.lineWidth = 1.65;
+      const envSteps = 800;
+      for (let s = 0; s <= envSteps; s++) {
+        const t = tStart + (s / envSteps) * (tEnd - tStart);
+        const envVal = mean + chirpSignal(t);
+        const px = tToPx(t);
+        const py = yToPx(envVal);
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // 5. 在 200ms 全景模式下標示 2.0ms 局部快照視窗 (148~150ms)
+      if (traceMode === "chirp200") {
+        const xWin0 = tToPx(148.0);
+        const xWin1 = tToPx(150.0);
+        const boxW = Math.max(4, xWin1 - xWin0);
+        ctx.save();
+        ctx.fillStyle = "rgba(153, 27, 27, 0.12)";
+        ctx.fillRect(xWin0, pad.top + 16, boxW, plotH - 32);
+        ctx.strokeStyle = "#991b1b";
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(xWin0, pad.top + 16, boxW, plotH - 32);
+
+        ctx.fillStyle = "#991b1b";
+        ctx.font = "700 10px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("2.0 ms", xWin0 + boxW / 2, pad.top + 11);
+        ctx.restore();
+      }
+
+      // 6. 四邊封閉座標軸與時間刻度
       ctx.strokeStyle = "#18181b";
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.25;
       ctx.strokeRect(pad.left, pad.top, plotW, plotH);
 
       ctx.fillStyle = "#18181b";
+      ctx.font = "10.5px Consolas, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      [0, 0.5, 1.0, 1.5, 2.0].forEach((t) => {
-        const px = pad.left + (t / 2.0) * plotW;
-        ctx.beginPath();
-        ctx.moveTo(px, pad.top + plotH);
-        ctx.lineTo(px, pad.top + plotH - 4);
-        ctx.stroke();
-        ctx.fillText(`${t.toFixed(1)} ms`, px, pad.top + plotH + 5);
-      });
+
+      if (traceMode === "chirp200") {
+        for (let t = 0; t <= 200; t += 10) {
+          const px = tToPx(t);
+          const isMajor = t % 20 === 0;
+          const tickLen = isMajor ? 5 : 2.5;
+          ctx.beginPath();
+          ctx.moveTo(px, pad.top + plotH);
+          ctx.lineTo(px, pad.top + plotH - tickLen);
+          ctx.moveTo(px, pad.top);
+          ctx.lineTo(px, pad.top + tickLen);
+          ctx.stroke();
+
+          if (isMajor) {
+            ctx.fillText(`${t}`, px, pad.top + plotH + 5);
+          }
+        }
+      } else {
+        [148.0, 148.5, 149.0, 149.5, 150.0].forEach((t) => {
+          const px = tToPx(t);
+          ctx.beginPath();
+          ctx.moveTo(px, pad.top + plotH);
+          ctx.lineTo(px, pad.top + plotH - 5);
+          ctx.moveTo(px, pad.top);
+          ctx.lineTo(px, pad.top + 5);
+          ctx.stroke();
+          ctx.fillText(`${t.toFixed(1)}`, px, pad.top + plotH + 5);
+        });
+      }
+
+      // 軸標題
+      ctx.fillStyle = "#111111";
+      ctx.font = "700 11.5px 'Helvetica Neue', Arial, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        traceMode === "chirp200"
+          ? "Time, t (ms) — Full Inspiral, Merger & Ringdown (0 – 200 ms)"
+          : "Time, t (ms) — Zoomed 2.0 ms Quasi-Static Window (148.0 – 150.0 ms)",
+        pad.left + plotW / 2,
+        pad.top + plotH + 19
+      );
 
       ctx.save();
       ctx.translate(16, pad.top + plotH / 2);
@@ -1137,6 +1247,30 @@
       btnLog.classList.add("active");
       btnLinear.classList.remove("active");
       drawHistogram(parseFloat(meanSlider.value));
+    });
+
+    btnChirp200.addEventListener("click", () => {
+      traceMode = "chirp200";
+      btnChirp200.classList.add("active");
+      btnZoom2.classList.remove("active");
+      metaWindow.innerHTML = "WINDOW <b>Δt = 200 ms (1.00×10⁵ pts)</b>";
+      drawTrace(
+        parseFloat(meanSlider.value),
+        parseFloat(varSlider.value),
+        parseFloat(skewSlider.value)
+      );
+    });
+
+    btnZoom2.addEventListener("click", () => {
+      traceMode = "zoom2";
+      btnZoom2.classList.add("active");
+      btnChirp200.classList.remove("active");
+      metaWindow.innerHTML = "WINDOW <b>Δt = 2.00 ms (1,000 pts)</b>";
+      drawTrace(
+        parseFloat(meanSlider.value),
+        parseFloat(varSlider.value),
+        parseFloat(skewSlider.value)
+      );
     });
 
     btnLockRef.addEventListener("click", () => {
