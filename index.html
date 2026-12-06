@@ -54,7 +54,7 @@
     /* 主框架：硬邊框、無圓角、無陰影 */
     .frame {
       width: 100%;
-      max-width: 1120px;
+      max-width: 1140px;
       background: var(--bg-surface);
       border: 1.5px solid var(--border-strong);
     }
@@ -162,15 +162,16 @@
 
     .fig-tools {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
 
     .legend-strip {
       display: flex;
       align-items: center;
-      gap: 12px;
-      font-size: 0.73rem;
+      gap: 10px;
+      font-size: 0.72rem;
       color: var(--ink-2);
     }
 
@@ -218,8 +219,8 @@
     }
 
     .toggle-btn {
-      padding: 2px 8px;
-      font-size: 0.7rem;
+      padding: 2px 7px;
+      font-size: 0.68rem;
       font-weight: 600;
       background: #ffffff;
       color: var(--ink-2);
@@ -480,20 +481,25 @@
           <div id="cursorReadout" class="mono"></div>
         </div>
 
-        <!-- 圖 2：200ms 時域電流訊號（含 2.0ms 局部放大切換） -->
+        <!-- 圖 2：200ms 時域電流訊號（可切換無啁啾平線 / 相干態啁啾 / 壓縮態呼吸） -->
         <div class="fig-container">
           <div class="fig-bar">
             <div class="fig-caption">
-              <strong>FIG. 2</strong> — 時域電流漲落序列 (<span class="serif-math">I</span>(<span class="serif-math">t</span>), 500 kS/s 連續採樣片段)
+              <strong>FIG. 2</strong> — 時域電流漲落序列 (<span class="serif-math">I</span>(<span class="serif-math">t</span>), 500 kS/s)
             </div>
             <div class="fig-tools">
               <div class="legend-strip">
-                <span class="leg-item"><i class="leg-line-teal"></i>量子漲落 I(t)</span>
-                <span class="leg-item"><i class="leg-line-mean"></i>啁啾包絡 ⟨I(t)⟩</span>
+                <span class="leg-item"><i class="leg-line-teal"></i>漲落 I(t)</span>
+                <span class="leg-item"><i class="leg-line-mean"></i>期望包絡 ⟨I(t)⟩</span>
+              </div>
+              <div class="toggle-group mono" role="group" aria-label="Signal Waveform">
+                <button type="button" class="toggle-btn active" id="btnWaveFlat">FLAT 無啁啾</button>
+                <button type="button" class="toggle-btn" id="btnWaveChirp">CHIRP 相干態</button>
+                <button type="button" class="toggle-btn" id="btnWaveSqueezed">SQUEEZED 壓縮態</button>
               </div>
               <div class="toggle-group mono" role="group" aria-label="Time Window">
-                <button type="button" class="toggle-btn active" id="btnChirp200">200 ms CHIRP</button>
-                <button type="button" class="toggle-btn" id="btnZoom2">2.0 ms ZOOM</button>
+                <button type="button" class="toggle-btn active" id="btnWin200">200 ms</button>
+                <button type="button" class="toggle-btn" id="btnWin2">2.0 ms ZOOM</button>
               </div>
             </div>
           </div>
@@ -618,8 +624,13 @@
 
     const btnLinear = document.getElementById("btnLinear");
     const btnLog = document.getElementById("btnLog");
-    const btnChirp200 = document.getElementById("btnChirp200");
-    const btnZoom2 = document.getElementById("btnZoom2");
+
+    const btnWaveFlat = document.getElementById("btnWaveFlat");
+    const btnWaveChirp = document.getElementById("btnWaveChirp");
+    const btnWaveSqueezed = document.getElementById("btnWaveSqueezed");
+
+    const btnWin200 = document.getElementById("btnWin200");
+    const btnWin2 = document.getElementById("btnWin2");
     const metaWindow = document.getElementById("metaWindow");
 
     const btnLockRef = document.getElementById("btnLockRef");
@@ -633,13 +644,14 @@
 
     // 狀態變數
     let yScaleMode = "linear"; // 'linear' | 'log'
-    let traceMode = "chirp200"; // 'chirp200' | 'zoom2'
+    let waveType = "flat"; // 'flat' | 'chirp' | 'squeezed'
+    let timeWindow = "200"; // '200' | '2'
     let refCurve = null;
     let currentBins = [];
     let currentCurve = [];
     let histGeom = null;
 
-    // 高密度亂數池 (支援 200 ms @ 500 kS/s 高精細渲染)
+    // 高密度亂數池
     const TRACE_PTS = 4800;
     const Z0 = new Float32Array(TRACE_PTS);
     const Z1 = new Float32Array(TRACE_PTS);
@@ -705,22 +717,24 @@
       return (2 / omega) * stdNormPdf(z) * stdNormCdf(alpha * z);
     }
 
-    // 計算雙黑洞併合啁啾 (Chirp + Ringdown) 波形在時刻 t_ms (0 ~ 200 ms) 的相位偏移 (mA)
-    function chirpSignal(t_ms) {
-      const tc = 176.0; // 併合瞬間 (ms)
+    // 雙黑洞併合啁啾與振鈴相位與波形計算
+    function getChirpState(t_ms, gain = 1.0) {
+      if (waveType === "flat") {
+        return { signal: 0, phase: 0 };
+      }
+      const tc = 176.0;
       if (t_ms < tc) {
-        const tau = (tc - t_ms) / tc; // 1 -> 0
-        const taper = Math.min(1.0, t_ms / 14.0); // 起始平滑淡入
-        // 頻率隨 (tc - t)^(-3/8) 升高，振幅隨 (tc - t)^(-1/4) 增大
+        const tau = (tc - t_ms) / tc;
+        const taper = Math.min(1.0, t_ms / 14.0);
         const phase = -62.0 * Math.pow(tau, 0.62) + 62.0;
-        const amp = taper * (0.85 + 7.65 * Math.pow(1.0 - tau, 2.15));
-        return amp * Math.sin(phase);
+        const amp = gain * taper * (0.75 + 6.5 * Math.pow(1.0 - tau, 2.15));
+        return { signal: amp * Math.sin(phase), phase };
       } else {
-        // 併合後黑洞振鈴 (Quasi-Normal Mode Ringdown)
         const dt = t_ms - tc;
-        const amp = 8.5 * Math.exp(-dt / 4.2);
+        const amp = gain * 7.25 * Math.exp(-dt / 4.2);
         const omegaRing = 2.0 * Math.PI * 0.175;
-        return amp * Math.sin(62.0 + omegaRing * dt);
+        const phase = 62.0 + omegaRing * dt;
+        return { signal: amp * Math.sin(phase), phase };
       }
     }
 
@@ -762,7 +776,7 @@
       return { ...params, obsMean };
     }
 
-    // 繪製出版級四邊封閉座標軸 + 向內刻度 (Boxed Axes with Inward Ticks)
+    // 繪製出版級四邊封閉座標軸 + 向內刻度
     function drawHistogram(mean) {
       const dpr = window.devicePixelRatio || 1;
       const rect = histCanvas.getBoundingClientRect();
@@ -972,7 +986,7 @@
       ctx.restore();
     }
 
-    // 繪製 200ms 完整啁啾時域電流序列（含 2.0ms 局部視窗標記與切換）
+    // 繪製時域電流序列（支援 FLAT 無啁啾 / CHIRP 相干態 / SQUEEZED 壓縮態）
     function drawTrace(mean, variance, skew) {
       const dpr = window.devicePixelRatio || 1;
       const rect = traceCanvas.getBoundingClientRect();
@@ -994,10 +1008,10 @@
       const { xi, omega, delta } = getSkewNormalParams(mean, variance, skew);
       const s1m2 = Math.sqrt(Math.max(0, 1 - delta * delta));
 
-      // 時間窗口範圍設定
-      const tStart = traceMode === "chirp200" ? 0.0 : 148.0;
-      const tEnd = traceMode === "chirp200" ? 200.0 : 150.0;
-      const nPts = traceMode === "chirp200" ? TRACE_PTS : 1000;
+      const tStart = timeWindow === "200" ? 0.0 : 148.0;
+      const tEnd = timeWindow === "200" ? 200.0 : 150.0;
+      const nPts = timeWindow === "200" ? TRACE_PTS : 1000;
+      const gain = waveType === "squeezed" ? 1.45 : 1.0;
 
       const yMin = -10;
       const yMax = 25;
@@ -1038,16 +1052,25 @@
       ctx.stroke();
       ctx.restore();
 
-      // 3. 繪製高速採樣量子漲落序列 I(t) (500 kS/s)
+      // 3. 繪製高速採樣量子漲落序列 I(t)
       ctx.beginPath();
       ctx.strokeStyle = "rgba(17, 94, 89, 0.85)";
-      ctx.lineWidth = traceMode === "chirp200" ? 0.75 : 1.1;
+      ctx.lineWidth = timeWindow === "200" ? 0.75 : 1.1;
 
       for (let i = 0; i < nPts; i++) {
         const t = tStart + (i / (nPts - 1)) * (tEnd - tStart);
         const z = delta * Math.abs(Z0[i]) + s1m2 * Z1[i];
-        const noiseOffset = (xi + omega * z) - mean;
-        const val = mean + chirpSignal(t) + noiseOffset;
+        let noiseOffset = (xi + omega * z) - mean;
+
+        const { signal, phase } = getChirpState(t, gain);
+
+        // 若為壓縮態，雜訊寬度隨相位週期性「極窄 ↔ 極胖」呼吸
+        if (waveType === "squeezed") {
+          const squeezeFactor = 0.25 + 1.45 * Math.pow(Math.sin(phase), 2);
+          noiseOffset *= squeezeFactor;
+        }
+
+        const val = mean + signal + noiseOffset;
         const px = tToPx(t);
         const py = yToPx(val);
         if (i === 0) ctx.moveTo(px, py);
@@ -1055,7 +1078,7 @@
       }
       ctx.stroke();
 
-      // 4. 繪製宏觀啁啾引力波瞬時期望值 ⟨I(t)⟩ 紅虛線
+      // 4. 繪製宏觀期望包絡 ⟨I(t)⟩ 紅虛線
       ctx.save();
       ctx.beginPath();
       ctx.setLineDash([4, 3]);
@@ -1064,7 +1087,8 @@
       const envSteps = 800;
       for (let s = 0; s <= envSteps; s++) {
         const t = tStart + (s / envSteps) * (tEnd - tStart);
-        const envVal = mean + chirpSignal(t);
+        const { signal } = getChirpState(t, gain);
+        const envVal = mean + signal;
         const px = tToPx(t);
         const py = yToPx(envVal);
         if (s === 0) ctx.moveTo(px, py);
@@ -1074,7 +1098,7 @@
       ctx.restore();
 
       // 5. 在 200ms 全景模式下標示 2.0ms 局部快照視窗 (148~150ms)
-      if (traceMode === "chirp200") {
+      if (timeWindow === "200") {
         const xWin0 = tToPx(148.0);
         const xWin1 = tToPx(150.0);
         const boxW = Math.max(4, xWin1 - xWin0);
@@ -1102,7 +1126,7 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
 
-      if (traceMode === "chirp200") {
+      if (timeWindow === "200") {
         for (let t = 0; t <= 200; t += 10) {
           const px = tToPx(t);
           const isMajor = t % 20 === 0;
@@ -1131,17 +1155,22 @@
         });
       }
 
-      // 軸標題
+      // 軸標題動態反映當前物理態
+      let xTitle = "";
+      if (timeWindow === "2") {
+        xTitle = "Time, t (ms) — Zoomed 2.0 ms Snapshot Window (148.0 – 150.0 ms)";
+      } else if (waveType === "flat") {
+        xTitle = "Time, t (ms) — Stationary Background (Vacuum / Thermal CGWB, ⟨I(t)⟩ = const.)";
+      } else if (waveType === "chirp") {
+        xTitle = "Time, t (ms) — Coherent State Chirp & Ringdown (0 – 200 ms)";
+      } else {
+        xTitle = "Time, t (ms) — Squeezed State: cosh(r) Amplified Chirp + Periodic Noise Breathing";
+      }
+
       ctx.fillStyle = "#111111";
       ctx.font = "700 11.5px 'Helvetica Neue', Arial, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(
-        traceMode === "chirp200"
-          ? "Time, t (ms) — Full Inspiral, Merger & Ringdown (0 – 200 ms)"
-          : "Time, t (ms) — Zoomed 2.0 ms Quasi-Static Window (148.0 – 150.0 ms)",
-        pad.left + plotW / 2,
-        pad.top + plotH + 19
-      );
+      ctx.fillText(xTitle, pad.left + plotW / 2, pad.top + plotH + 19);
 
       ctx.save();
       ctx.translate(16, pad.top + plotH / 2);
@@ -1227,7 +1256,7 @@
       cursorReadout.style.opacity = "0";
     });
 
-    // 事件監聽
+    // 滑桿與輸入框事件
     [meanSlider, varSlider, skewSlider].forEach((el) =>
       el.addEventListener("input", () => syncAndRender("slider"))
     );
@@ -1235,6 +1264,7 @@
       el.addEventListener("change", () => syncAndRender("num"))
     );
 
+    // Y 軸比例切換
     btnLinear.addEventListener("click", () => {
       yScaleMode = "linear";
       btnLinear.classList.add("active");
@@ -1249,10 +1279,28 @@
       drawHistogram(parseFloat(meanSlider.value));
     });
 
-    btnChirp200.addEventListener("click", () => {
-      traceMode = "chirp200";
-      btnChirp200.classList.add("active");
-      btnZoom2.classList.remove("active");
+    // 波形模式切換 (FLAT / CHIRP / SQUEEZED)
+    function setWaveType(type) {
+      waveType = type;
+      btnWaveFlat.classList.toggle("active", type === "flat");
+      btnWaveChirp.classList.toggle("active", type === "chirp");
+      btnWaveSqueezed.classList.toggle("active", type === "squeezed");
+      drawTrace(
+        parseFloat(meanSlider.value),
+        parseFloat(varSlider.value),
+        parseFloat(skewSlider.value)
+      );
+    }
+
+    btnWaveFlat.addEventListener("click", () => setWaveType("flat"));
+    btnWaveChirp.addEventListener("click", () => setWaveType("chirp"));
+    btnWaveSqueezed.addEventListener("click", () => setWaveType("squeezed"));
+
+    // 時間窗口切換 (200 ms / 2.0 ms ZOOM)
+    btnWin200.addEventListener("click", () => {
+      timeWindow = "200";
+      btnWin200.classList.add("active");
+      btnWin2.classList.remove("active");
       metaWindow.innerHTML = "WINDOW <b>Δt = 200 ms (1.00×10⁵ pts)</b>";
       drawTrace(
         parseFloat(meanSlider.value),
@@ -1261,10 +1309,10 @@
       );
     });
 
-    btnZoom2.addEventListener("click", () => {
-      traceMode = "zoom2";
-      btnZoom2.classList.add("active");
-      btnChirp200.classList.remove("active");
+    btnWin2.addEventListener("click", () => {
+      timeWindow = "2";
+      btnWin2.classList.add("active");
+      btnWin200.classList.remove("active");
       metaWindow.innerHTML = "WINDOW <b>Δt = 2.00 ms (1,000 pts)</b>";
       drawTrace(
         parseFloat(meanSlider.value),
@@ -1297,6 +1345,7 @@
       meanSlider.value = "5.0";
       varSlider.value = "4.0";
       skewSlider.value = "0.0";
+      setWaveType("flat");
       syncAndRender("slider");
     });
 
